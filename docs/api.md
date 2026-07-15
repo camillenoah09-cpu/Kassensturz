@@ -1,4 +1,4 @@
-# HTTP-API — Vertrag für den ui-builder (Phase 1)
+# HTTP-API — Vertrag für den ui-builder (Phase 1 + 2)
 
 Base-URL: `http://localhost:3178` (fest, Server bindet auf localhost). Alle Endpoints unter `/api`, alle Bodies/Responses JSON (außer Import-Upload: multipart). CORS ist für `http://localhost:5173` (Vite-Dev-Server) freigeschaltet.
 
@@ -122,3 +122,78 @@ Request: `{ field: RuleField; pattern: string; categoryId: number; priority?: nu
 Response `201`: `{ rule: Rule; applied: number }` — die Regel wird **sofort** auf alle unkategorisierten Transaktionen angewendet (INSERT + Anwendung laufen atomar in einer Transaktion); `applied` = Anzahl dabei kategorisierter Transaktionen. `400` bei ungültigem field/pattern/categoryId — inklusive syntaktisch ungültiger Regex, wenn `pattern` als `/…/` markiert ist.
 
 Regel-Semantik (für die UI-Erklärung): Regeln laufen nach `priority` absteigend, erster Treffer gewinnt. `pattern` matcht als Substring case-insensitive auf counterparty/purpose/beides; in `/…/` eingeschlossen wird es als Regex (case-insensitive) interpretiert. Ungültige Regex werden bereits bei der Erstellung mit `400` abgelehnt; sollte dennoch eine in der DB landen, crasht sie nicht — die Engine überspringt sie (Defense in depth).
+
+## Aggregation (Phase 2 — Dashboard)
+
+Konventionen für alle vier `/api/summary/*`-Endpoints (Begründung: decisions.md 2026-07-16):
+
+- **Vorzeichen: Summen behalten die Transaktions-Vorzeichen.** `expense_cents` ist eine **negative** Zahl (z. B. `-125100`), `income_cents` positiv. Die UI zeigt Beträge an (`Math.abs` + Vorzeichen/Farbe ist UI-Sache), die API rechnet nichts um.
+- `saldo_cents = income_cents + expense_cents`. **`transfer` zählt weder in income noch expense noch saldo** (decisions.md 2026-07-14), wird aber separat ausgewiesen. **Unkategorisierte Buchungen stecken in keiner der drei Summen** — sie stehen ausschließlich in `uncategorized_cents`/`uncategorized_count` bzw. im `byCategory`-Eintrag mit `categoryId: null`.
+- `savings_rate` ist eine **Verhältniszahl, kein Geldbetrag**: `saldo_cents / income_cents` als JS-Number (z. B. `0.583`). Bei `income_cents <= 0` ist sie `null` — die UI zeigt dann „—". Anzeige-Rundung (z. B. auf eine Nachkommastelle in %) ist UI-Sache.
+- `accountId` (überall optional): filtert auf ein Konto; fehlt er, zählen alle Konten. Nicht-numerisch → `400`. Ein unbekanntes (aber numerisches) Konto liefert leere Nullwert-Ergebnisse, kein `404` (konsistent zu den Filtern von GET /api/transactions).
+- Monatszuordnung über `booking_date` (reiner String-Vergleich auf `YYYY-MM`), keine Zeitzonen-Mathematik.
+
+```ts
+interface MonthTotals {
+  month: string;          // "YYYY-MM"
+  income_cents: number;   // >= 0 (Summe kind='income')
+  expense_cents: number;  // <= 0 (Summe kind='expense', NEGATIV)
+  saldo_cents: number;    // income_cents + expense_cents
+}
+
+interface CategorySum {
+  categoryId: number | null; // null = Unkategorisiert
+  name: string;              // bei null: "Unkategorisiert"
+  kind: CategoryKind | null; // null nur beim Unkategorisiert-Eintrag
+  sumCents: number;          // vorzeichenbehaftet
+  count: number;
+}
+
+interface MonthSummary {
+  month: string;                // "YYYY-MM"
+  income_cents: number;
+  expense_cents: number;        // negativ
+  transfer_cents: number;       // separat, zählt NICHT in saldo
+  uncategorized_cents: number;  // separat, zählt in KEINER der drei Summen
+  uncategorized_count: number;
+  saldo_cents: number;          // income + expense
+  savings_rate: number | null;  // Verhältniszahl; null bei income <= 0
+  byCategory: CategorySum[];    // absteigend nach |sumCents|; nur Kategorien mit
+                                // Buchungen im Monat; Unkategorisiert als Eintrag
+                                // mit categoryId null (nur wenn vorhanden)
+}
+
+interface CategorySeries {
+  categoryId: number;
+  name: string;
+  kind: CategoryKind;
+  months: Array<{ month: string; sumCents: number }>; // lückenlos from..to, Lücken = 0
+}
+
+interface YearSummary {
+  year: string;                 // "YYYY"
+  months: MonthTotals[];        // genau 12 Einträge (Jan–Dez), fehlende Monate = 0
+  income_cents: number;         // Jahres-Totale
+  expense_cents: number;        // negativ
+  saldo_cents: number;
+  savings_rate: number | null;
+}
+```
+
+### GET /api/summary/month?month=YYYY-MM&accountId?
+Kern des Dashboards. Response `200`: `MonthSummary`.
+Leerer Monat: alle Summen `0`, `savings_rate: null`, `byCategory: []`.
+`400` bei fehlendem/ungültigem `month` (Format `YYYY-MM`).
+
+### GET /api/summary/months?from=YYYY-MM&to=YYYY-MM&accountId?
+Für den Monatsvergleich (Balken). Response `200`: `MonthTotals[]` — ein Eintrag pro Monat im **inklusiven** Bereich `[from, to]`, aufsteigend, Monate ohne Buchungen mit Nullwerten aufgefüllt.
+`400` bei: ungültigem `from`/`to`, `from > to`, Bereich länger als **36 Monate** (genau 36 ist ok).
+
+### GET /api/summary/categories?from=YYYY-MM&to=YYYY-MM&kind?=expense&accountId?
+Für Kategorie-Trends (Linien). Response `200`: `CategorySeries[]` — eine Serie pro Kategorie der gewählten `kind` mit mindestens einer Buchung im Bereich, absteigend nach Summe der |Monatssummen|; `months` lückenlos wie oben. `kind` default `expense`; `income`/`transfer` wählbar.
+Unkategorisierte Buchungen tauchen hier **nicht** auf (sie haben keine `kind`) — dafür gibt es `uncategorized_*` im Month-Summary.
+`400` bei ungültigem Bereich (wie /months) oder unbekannter `kind`.
+
+### GET /api/summary/year?year=YYYY&accountId?
+Jahresübersicht. Response `200`: `YearSummary` — `months` hat immer genau 12 Einträge, Totale und `savings_rate` über das ganze Jahr.
+`400` bei fehlendem/ungültigem `year` (Format `YYYY`).

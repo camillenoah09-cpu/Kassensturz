@@ -5,10 +5,11 @@ import type { Database } from "better-sqlite3";
 import { PRESETS, getPreset } from "./import/presets";
 import { HeaderNotFoundError, importCsv } from "./import/service";
 import { applyRulesToUncategorized, isRegexPattern } from "./rules/engine";
+import { MONTH_FILTER_SQL, MONTH_RE } from "./lib/months";
+import { createSummaryRoutes } from "./summary";
 
 const ACCOUNT_TYPES = new Set(["giro", "depot", "cash"]);
 const RULE_FIELDS = new Set(["counterparty", "purpose", "both"]);
-const MONTH_RE = /^\d{4}-(0[1-9]|1[0-2])$/;
 const MAX_IMPORT_BYTES = 10 * 1024 * 1024; // 10 MB, documented in docs/api.md
 
 const TX_SELECT = `
@@ -31,6 +32,10 @@ export function createApp(db: Database): Hono {
   app.notFound((c) => c.json({ error: "Not found" }, 404));
 
   app.get("/api/health", (c) => c.json({ ok: true }));
+
+  // --- summary (Phase 2 aggregation, see src/summary.ts) ----------------------
+
+  app.route("/api/summary", createSummaryRoutes(db));
 
   // --- accounts -------------------------------------------------------------
 
@@ -119,10 +124,8 @@ export function createApp(db: Database): Hono {
       if (!MONTH_RE.test(month)) {
         return c.json({ error: "month muss das Format YYYY-MM haben" }, 400);
       }
-      // month filter = plain string comparison, no date math; a sargable range
-      // instead of substr() so the booking_date index is usable ('-99' is a
-      // safe upper bound above any real '-DD' suffix)
-      where.push("t.booking_date >= ? || '-01' AND t.booking_date <= ? || '-99'");
+      // month filter = plain string comparison, no date math (see lib/months.ts)
+      where.push(MONTH_FILTER_SQL);
       params.push(month, month);
     }
     if (uncategorized) {
