@@ -90,6 +90,30 @@ describe("importCsv", () => {
     expect(count.n).toBe(3);
   });
 
+  it("does NOT dedup near-duplicates: same amount/counterparty/purpose, different day", () => {
+    const db = createTestDb();
+    const args = {
+      buffer: fixture("fast-duplikate.csv"), // same coffee, three different days
+      preset: generic,
+      accountId: 1,
+      sourceFile: "fast-duplikate.csv",
+    };
+    const first = importCsv(db, args);
+    expect(first.imported).toBe(3);
+    expect(first.duplicates).toBe(0);
+    expect(first.errors).toEqual([]);
+
+    const dates = db
+      .prepare("SELECT booking_date FROM transactions ORDER BY booking_date")
+      .all() as Array<{ booking_date: string }>;
+    expect(dates.map((r) => r.booking_date)).toEqual(["2026-06-10", "2026-06-11", "2026-06-12"]);
+
+    // re-import stays idempotent — dedup catches all three across imports
+    const second = importCsv(db, args);
+    expect(second.imported).toBe(0);
+    expect(second.duplicates).toBe(3);
+  });
+
   it("dedup is scoped per account: the same file imports fully on a second account", () => {
     const db = createTestDb();
     db.prepare("INSERT INTO accounts (name, type) VALUES ('Zweitkonto', 'giro')").run();

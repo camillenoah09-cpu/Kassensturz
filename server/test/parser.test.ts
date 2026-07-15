@@ -56,6 +56,21 @@ describe("parseBankCsv (generic preset)", () => {
     expect(errors[2]?.message).toContain("Betrag");
   });
 
+  it("skips empty lines (LF, CRLF, whitespace-only, leading/trailing) without errors", () => {
+    const { transactions, errors } = parseBankCsv(fixture("leere-zeilen.csv"), generic);
+    expect(errors).toEqual([]);
+    expect(transactions).toHaveLength(2);
+    expect(transactions.map((t) => t.counterparty)).toEqual(["Kiosk am Markt", "Kantine"]);
+  });
+
+  it("reports wrong column counts in both directions (too few and too many)", () => {
+    const { transactions, errors } = parseBankCsv(fixture("kaputte-spalten.csv"), generic);
+    expect(transactions).toHaveLength(2); // the two good lines survive
+    expect(errors).toHaveLength(2);
+    expect(errors.map((e) => e.line)).toEqual([3, 4]);
+    expect(errors.every((e) => e.message.includes("Spaltenzahl"))).toBe(true);
+  });
+
   it("reports a missing header row instead of guessing", () => {
     const buf = new TextEncoder().encode("foo;bar\n1;2\n");
     const { headerFound, transactions, errors } = parseBankCsv(buf, generic);
