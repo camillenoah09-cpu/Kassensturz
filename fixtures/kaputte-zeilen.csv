@@ -1,0 +1,7 @@
+Buchungstag;Wertstellung;Betrag;Empfänger;Verwendungszweck
+01.05.2026;01.05.2026;-10,00;Erste gute Zeile;Passt
+02.05.2026;-20,00;Zu wenig Spalten
+32.13.2026;01.05.2026;-5,00;Kaputtes Datum;Test
+03.05.2026;03.05.2026;abc;Kaputter Betrag;Test
+
+04.05.2026;04.05.2026;-7,50;Letzte gute Zeile;Passt auch
