@@ -1,0 +1,54 @@
+# PLAN — Kassensturz
+
+**Aktuelle Phase: 1**
+
+## Phase 1 — Datenkern (das Fundament)
+
+Ziel: echte Kontodaten liegen sauber, dedupliziert und kategorisiert in SQLite.
+
+- [ ] Projekt-Setup: Vite+React+TS (`web/`), Hono+better-sqlite3 (`server/`), Vitest, concurrently
+- [ ] Schema aus `docs/schema.md` als Migration umsetzen
+- [ ] Generischer CSV-Import: Encoding-Erkennung, deutsche Zahlen-/Datumsformate, bankspezifisches Spalten-Mapping als Konfig-Objekt (nicht hardcoden)
+- [ ] Dedup per `import_hash`
+- [ ] Regel-Engine für Auto-Kategorisierung + Seed mit Standardkategorien (Miete/Wohnen, Lebensmittel, Mobilität, Abos, Freizeit, Gehalt/Minijob, Nachhilfe, Sparen/Depot, Sonstiges)
+- [ ] Minimal-UI: CSV hochladen → Transaktionsliste → Unkategorisiert-Queue mit „Regel anlegen"-Klick
+
+**Gate (binär):** Noah importiert einen echten Kontoauszug **zweimal** → keine Dubletten, ≥80 % automatisch kategorisiert, der Rest in <5 Min per Regel-Klicks erledigt.
+Ja → Phase 2. Nein → Import/Regeln schärfen, nichts Neues anfangen.
+
+## Phase 2 — Monatsansicht & Dashboard
+
+- [ ] Monats-View: Einnahmen, Ausgaben, Saldo, Sparquote, Kategorien-Breakdown
+- [ ] Monatsvergleich (Balken) und Kategorie-Trends (Linien) mit Recharts
+- [ ] Monat-Navigation + Jahresübersicht
+
+**Gate:** Ein Blick beantwortet „Wo steht der Monat, und was frisst das Geld?" — ohne einen einzigen Klick.
+
+## Phase 3 — Sparziele
+
+- [ ] `goals` + `goal_allocations`: Zielbetrag, Zieldatum, daraus berechnete nötige Monatsrate
+- [ ] Fortschrittsanzeige + Was-wäre-wenn (Rate ändern → neues Zieldatum live)
+- [ ] Monatliche Zuweisung aus dem Monatsüberschuss
+
+**Gate:** Ein reales Sparziel von Noah ist angelegt und die berechnete Monatsrate stimmt handnachgerechnet.
+
+## Phase 4 — Depot (FNZ)
+
+- [ ] `positions` / `trades` / `prices` aktivieren (Schema-Entwurf steht in docs/schema.md)
+- [ ] Import: erst echten FNZ-/Broker-CSV-Export anschauen, dann Parser — nicht raten
+- [ ] Kurs-Update: Entscheidung offen (manuell vs. Fetch) — Optionen recherchieren, in decisions.md festhalten
+- [ ] Gesamtvermögen: Konto + Depot in einer Kurve
+
+**Gate:** Depotwert in der App = Depotwert im Broker (± Kursstand des Tages).
+
+## Später (nicht anfangen)
+
+- FinTS/HBCI-Bankanbindung statt CSV
+- Budgets pro Kategorie mit Warnschwellen
+- KI-Fallback für die Unkategorisiert-Queue
+- Monatsreport-Export (PDF/CSV)
+- Tauri-Wrapper als native Mac-App
+
+## Entscheidungslog
+
+→ `docs/decisions.md`
