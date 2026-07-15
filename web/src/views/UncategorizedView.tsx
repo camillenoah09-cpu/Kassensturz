@@ -36,6 +36,20 @@ const FIELD_LABEL: Record<RuleField, string> = {
   both: "Beides",
 };
 
+/** Shared option list for both category selects (assign + rule form). */
+function CategoryOptions({ categories }: { categories: Category[] }) {
+  return (
+    <>
+      <option value="">Wählen …</option>
+      {categories.map((c) => (
+        <option key={c.id} value={c.id}>
+          {c.name} ({KIND_LABEL[c.kind]})
+        </option>
+      ))}
+    </>
+  );
+}
+
 export function UncategorizedView({ onDataChanged }: Props) {
   const [state, setState] = useState<LoadState>({ status: "loading" });
   const [categories, setCategories] = useState<Category[] | null>(null);
@@ -44,16 +58,18 @@ export function UncategorizedView({ onDataChanged }: Props) {
   const [actionError, setActionError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
-  const load = useCallback(async () => {
+  const load = useCallback(async (signal?: { cancelled: boolean }) => {
     setState({ status: "loading" });
     try {
       const [rows, cats] = await Promise.all([
         getTransactions({ uncategorized: true }),
         getCategories(),
       ]);
+      if (signal?.cancelled) return;
       setState({ status: "ready", rows });
       setCategories(cats);
     } catch (err) {
+      if (signal?.cancelled) return;
       setState({
         status: "error",
         message: err instanceof Error ? err.message : "Unbekannter Fehler",
@@ -62,7 +78,11 @@ export function UncategorizedView({ onDataChanged }: Props) {
   }, []);
 
   useEffect(() => {
-    void load();
+    const signal = { cancelled: false };
+    void load(signal);
+    return () => {
+      signal.cancelled = true;
+    };
   }, [load]);
 
   async function assignCategory(transactionId: number, categoryId: number) {
@@ -232,12 +252,7 @@ function RowWithForm({
               if (e.target.value !== "") onAssign(Number(e.target.value));
             }}
           >
-            <option value="">Wählen …</option>
-            {categories.map((c) => (
-              <option key={c.id} value={c.id}>
-                {c.name} ({KIND_LABEL[c.kind]})
-              </option>
-            ))}
+            <CategoryOptions categories={categories} />
           </select>
         </td>
         <td>
@@ -276,7 +291,9 @@ function RowWithForm({
                 </select>
               </div>
               <div>
-                <label htmlFor={`rule-pattern-${t.id}`}>Pattern</label>
+                <label htmlFor={`rule-pattern-${t.id}`}>
+                  Muster <span className="hint">(/…/ für Regex)</span>
+                </label>
                 <input
                   id={`rule-pattern-${t.id}`}
                   type="text"
@@ -296,12 +313,7 @@ function RowWithForm({
                     onDraftChange({ ...draft, categoryId: e.target.value })
                   }
                 >
-                  <option value="">Wählen …</option>
-                  {categories.map((c) => (
-                    <option key={c.id} value={c.id}>
-                      {c.name} ({KIND_LABEL[c.kind]})
-                    </option>
-                  ))}
+                  <CategoryOptions categories={categories} />
                 </select>
               </div>
               <button

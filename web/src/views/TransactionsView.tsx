@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import type { Transaction } from "../lib/api";
 import { getTransactions } from "../lib/api";
 import { formatCents } from "../lib/format";
-import { currentMonth, shiftMonth } from "../lib/month";
+import { currentMonth, monthLabel, shiftMonth } from "../lib/month";
 
 type LoadState =
   | { status: "loading" }
@@ -49,7 +49,7 @@ export function TransactionsView() {
         >
           ‹
         </button>
-        <span className="month">{allMonths ? "Alle" : month}</span>
+        <span className="month">{allMonths ? "Alle" : monthLabel(month)}</span>
         <button
           type="button"
           className="step"
@@ -78,7 +78,7 @@ export function TransactionsView() {
         <p className="state">
           {allMonths
             ? "Noch keine Transaktionen — importiere einen CSV-Export unter Import."
-            : `Keine Buchungen im Monat ${month}. Am Monatsersten ist das normal — oder es fehlt noch ein Import.`}
+            : `Keine Buchungen im ${monthLabel(month)}. Am Monatsersten ist das normal — oder es fehlt noch ein Import.`}
         </p>
       )}
 

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { getTransactions } from "./lib/api";
 import { ImportView } from "./views/ImportView";
 import { TransactionsView } from "./views/TransactionsView";
@@ -11,12 +11,17 @@ export function App() {
   const [uncatCount, setUncatCount] = useState<number | null>(null);
 
   // Badge count for the queue; refreshed after every data mutation.
+  // Overlapping refreshes can resolve out of order — only the latest request
+  // (tracked via sequence number) may write the count.
+  const seq = useRef(0);
   const refreshUncatCount = useCallback(async () => {
+    const mine = ++seq.current;
     try {
       const rows = await getTransactions({ uncategorized: true });
-      setUncatCount(rows.length);
+      if (mine === seq.current) setUncatCount(rows.length);
     } catch {
-      setUncatCount(null); // no badge if the server is unreachable
+      // no badge if the server is unreachable
+      if (mine === seq.current) setUncatCount(null);
     }
   }, []);
 

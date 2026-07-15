@@ -10,7 +10,7 @@
     "dev": "concurrently \"npm:dev:server\" \"npm:dev:web\"",
     "dev:server": "npm run dev -w server",
     "dev:web": "npm run dev -w web",
-    "test": "npm run test -w server",
+    "test": "npm run test -w server && npm run test -w web",
     "build": "npm run build --workspaces --if-present"
   },
   "devDependencies": {

@@ -350,8 +350,3 @@ tr.rule-form-row td {
   flex-wrap: wrap;
 }
 
-.rule-form .field-error {
-  color: var(--text-dim);
-  font-size: 12px;
-  width: 100%;
-}

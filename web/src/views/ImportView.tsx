@@ -93,6 +93,18 @@ export function ImportView({ onDataChanged }: Props) {
     );
   }
 
+  if (presets.length === 0) {
+    return (
+      <section>
+        <h2>Import</h2>
+        <p className="state">
+          Kein Import-Preset vorhanden — ohne Preset kann keine CSV-Datei
+          gelesen werden. Bitte Server-Konfiguration prüfen.
+        </p>
+      </section>
+    );
+  }
+
   return (
     <section>
       <h2>CSV-Import</h2>
@@ -139,7 +151,7 @@ export function ImportView({ onDataChanged }: Props) {
           <button
             type="submit"
             className="action"
-            disabled={submitting || !file}
+            disabled={submitting || !file || accountId === "" || presetId === ""}
           >
             {submitting ? "Importiere …" : "Importieren"}
           </button>
