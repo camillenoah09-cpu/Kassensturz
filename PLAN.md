@@ -1,6 +1,6 @@
 # PLAN — Kassensturz
 
-**Aktuelle Phase: 1**
+**Aktuelle Phase: 2**
 
 ## Phase 1 — Datenkern (das Fundament)
 
@@ -16,7 +16,7 @@ Ziel: echte Kontodaten liegen sauber, dedupliziert und kategorisiert in SQLite.
 **Gate (binär):** Noah importiert einen echten Kontoauszug **zweimal** → keine Dubletten, ≥80 % automatisch kategorisiert, der Rest in <5 Min per Regel-Klicks erledigt.
 Ja → Phase 2. Nein → Import/Regeln schärfen, nichts Neues anfangen.
 
-**Stand 2026-07-15:** Alle Punkte gebaut, reviewt (2 Reviews, alle Findings gefixt), QA grün (99 Tests, Gate-Ablauf Ende-zu-Ende über echte API und im Browser verifiziert). **Gate wartet auf Noah:** echten Kontoauszug 2× importieren — Achtung, die Bank-Presets (Sparkasse/ING) sind unverifizierte Annahmen; bei „Kopfzeile nicht gefunden" anonymisierten Export liefern statt raten (Presets: `server/src/import/presets.ts`).
+**Gate bestanden — von Noah bestätigt am 2026-07-16** (echter Kontoauszug, 2× Import ohne Dubletten, Kategorisierung per Regel-Klicks). Gebaut, reviewt und QA-geprüft mit 99 Tests; Details siehe Commits.
 
 ## Phase 2 — Monatsansicht & Dashboard
 
