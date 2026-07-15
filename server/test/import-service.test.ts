@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { importCsv } from "../src/import/service";
+import { HeaderNotFoundError, importCsv } from "../src/import/service";
 import { getPreset, type ImportPreset } from "../src/import/presets";
 import { importHash } from "../src/lib/hash";
 import { createTestDb, fixture } from "./helpers";
@@ -25,20 +25,47 @@ describe("importHash", () => {
     expect(importHash("2026-06-10", -2500, "Diesel", "Tankstelle")).not.toBe(base);
     expect(importHash("2026-06-10", -2500, "Benzin", "Aral")).not.toBe(base);
   });
+
+  it("escapes '|' in field content — no cross-field collisions", () => {
+    // without escaping both would hash the payload "…|a|b|c|…"
+    const x = importHash("2026-06-10", -2500, "a", "b|c");
+    const y = importHash("2026-06-10", -2500, "a|b", "c");
+    expect(x).not.toBe(y);
+    // the escape character itself is escaped, so "a\" + "|b" ≠ "a" + "\|b"
+    const p = importHash("2026-06-10", -2500, "a\\", "|b");
+    const q = importHash("2026-06-10", -2500, "a", "\\|b");
+    expect(p).not.toBe(q);
+  });
+
+  it("distinguishes occurrences of otherwise identical bookings", () => {
+    const first = importHash("2026-06-10", -2500, "Benzin", "Tankstelle", 1);
+    const second = importHash("2026-06-10", -2500, "Benzin", "Tankstelle", 2);
+    expect(second).not.toBe(first);
+    // occurrence defaults to 1
+    expect(importHash("2026-06-10", -2500, "Benzin", "Tankstelle")).toBe(first);
+  });
 });
 
 describe("importCsv", () => {
-  it("imports rows and skips in-file duplicates", () => {
+  it("keeps exact in-file duplicates as real bookings, dedups them across imports", () => {
     const db = createTestDb();
-    const summary = importCsv(db, {
-      buffer: fixture("duplikate.csv"),
+    const args = {
+      buffer: fixture("duplikate.csv"), // the same card payment twice on the same day
       preset: generic,
       accountId: 1,
       sourceFile: "duplikate.csv",
-    });
-    expect(summary.imported).toBe(2);
-    expect(summary.duplicates).toBe(1);
-    expect(summary.errors).toEqual([]);
+    };
+    // in-file exact duplicates are real bookings (occurrence counter)
+    const first = importCsv(db, args);
+    expect(first.imported).toBe(2);
+    expect(first.duplicates).toBe(0);
+    expect(first.errors).toEqual([]);
+
+    // re-importing the same file stays idempotent
+    const second = importCsv(db, args);
+    expect(second.imported).toBe(0);
+    expect(second.duplicates).toBe(2);
+
     const count = db.prepare("SELECT COUNT(*) AS n FROM transactions").get() as { n: number };
     expect(count.n).toBe(2);
   });
@@ -61,6 +88,30 @@ describe("importCsv", () => {
 
     const count = db.prepare("SELECT COUNT(*) AS n FROM transactions").get() as { n: number };
     expect(count.n).toBe(3);
+  });
+
+  it("dedup is scoped per account: the same file imports fully on a second account", () => {
+    const db = createTestDb();
+    db.prepare("INSERT INTO accounts (name, type) VALUES ('Zweitkonto', 'giro')").run();
+    const base = { buffer: fixture("negative-betraege.csv"), preset: generic, sourceFile: "n.csv" };
+
+    expect(importCsv(db, { ...base, accountId: 1 }).imported).toBe(3);
+    const second = importCsv(db, { ...base, accountId: 2 });
+    expect(second.imported).toBe(3);
+    expect(second.duplicates).toBe(0);
+
+    const count = db.prepare("SELECT COUNT(*) AS n FROM transactions").get() as { n: number };
+    expect(count.n).toBe(6);
+  });
+
+  it("throws HeaderNotFoundError instead of silently importing nothing", () => {
+    const db = createTestDb();
+    const buffer = new TextEncoder().encode("foo;bar\n1;2\n");
+    expect(() =>
+      importCsv(db, { buffer, preset: generic, accountId: 1, sourceFile: "x.csv" })
+    ).toThrow(HeaderNotFoundError);
+    const count = db.prepare("SELECT COUNT(*) AS n FROM transactions").get() as { n: number };
+    expect(count.n).toBe(0);
   });
 
   it("stores ISO dates and integer cents", () => {

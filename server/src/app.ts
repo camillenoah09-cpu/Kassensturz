@@ -1,13 +1,15 @@
 import { Hono } from "hono";
+import { bodyLimit } from "hono/body-limit";
 import { cors } from "hono/cors";
 import type { Database } from "better-sqlite3";
 import { PRESETS, getPreset } from "./import/presets";
-import { importCsv } from "./import/service";
-import { applyRulesToUncategorized } from "./rules/engine";
+import { HeaderNotFoundError, importCsv } from "./import/service";
+import { applyRulesToUncategorized, isRegexPattern } from "./rules/engine";
 
 const ACCOUNT_TYPES = new Set(["giro", "depot", "cash"]);
 const RULE_FIELDS = new Set(["counterparty", "purpose", "both"]);
 const MONTH_RE = /^\d{4}-(0[1-9]|1[0-2])$/;
+const MAX_IMPORT_BYTES = 10 * 1024 * 1024; // 10 MB, documented in docs/api.md
 
 const TX_SELECT = `
   SELECT t.id, t.account_id, t.booking_date, t.value_date, t.amount_cents,
@@ -70,26 +72,39 @@ export function createApp(db: Database): Hono {
     c.json(PRESETS.map((p) => ({ id: p.id, label: p.label })))
   );
 
-  app.post("/api/import", async (c) => {
-    const body = await c.req.parseBody();
-    const file = body["file"];
-    if (!(file instanceof File)) {
-      return c.json({ error: "file (multipart) ist erforderlich" }, 400);
-    }
-    const accountId = Number(body["accountId"]);
-    if (!Number.isInteger(accountId)) {
-      return c.json({ error: "accountId ist erforderlich" }, 400);
-    }
-    const account = db.prepare("SELECT id FROM accounts WHERE id = ?").get(accountId);
-    if (!account) return c.json({ error: `Konto ${accountId} existiert nicht` }, 400);
-    const presetId = String(body["presetId"] ?? "");
-    const preset = getPreset(presetId);
-    if (!preset) return c.json({ error: `Unbekanntes Preset "${presetId}"` }, 400);
+  app.post(
+    "/api/import",
+    bodyLimit({
+      maxSize: MAX_IMPORT_BYTES,
+      onError: (c) => c.json({ error: "Datei zu groß (max. 10 MB)" }, 413),
+    }),
+    async (c) => {
+      const body = await c.req.parseBody();
+      const file = body["file"];
+      if (!(file instanceof File)) {
+        return c.json({ error: "file (multipart) ist erforderlich" }, 400);
+      }
+      const accountId = Number(body["accountId"]);
+      if (!Number.isInteger(accountId)) {
+        return c.json({ error: "accountId ist erforderlich" }, 400);
+      }
+      const account = db.prepare("SELECT id FROM accounts WHERE id = ?").get(accountId);
+      if (!account) return c.json({ error: `Konto ${accountId} existiert nicht` }, 400);
+      const presetId = String(body["presetId"] ?? "");
+      const preset = getPreset(presetId);
+      if (!preset) return c.json({ error: `Unbekanntes Preset "${presetId}"` }, 400);
 
-    const buffer = new Uint8Array(await file.arrayBuffer());
-    const summary = importCsv(db, { buffer, preset, accountId, sourceFile: file.name });
-    return c.json(summary);
-  });
+      const buffer = new Uint8Array(await file.arrayBuffer());
+      try {
+        const summary = importCsv(db, { buffer, preset, accountId, sourceFile: file.name });
+        return c.json(summary);
+      } catch (err) {
+        // wrong preset / unknown format -> client error, not a silent empty import
+        if (err instanceof HeaderNotFoundError) return c.json({ error: err.message }, 400);
+        throw err;
+      }
+    }
+  );
 
   // --- transactions ---------------------------------------------------------
 
@@ -104,9 +119,11 @@ export function createApp(db: Database): Hono {
       if (!MONTH_RE.test(month)) {
         return c.json({ error: "month muss das Format YYYY-MM haben" }, 400);
       }
-      // month filter = plain string comparison, no date math
-      where.push("substr(t.booking_date, 1, 7) = ?");
-      params.push(month);
+      // month filter = plain string comparison, no date math; a sargable range
+      // instead of substr() so the booking_date index is usable ('-99' is a
+      // safe upper bound above any real '-DD' suffix)
+      where.push("t.booking_date >= ? || '-01' AND t.booking_date <= ? || '-99'");
+      params.push(month, month);
     }
     if (uncategorized) {
       where.push("t.category_id IS NULL");
@@ -173,12 +190,28 @@ export function createApp(db: Database): Hono {
     if (pattern === "") return c.json({ error: "pattern ist erforderlich" }, 400);
     if (!Number.isInteger(categoryId)) return c.json({ error: "categoryId ist erforderlich" }, 400);
     if (!Number.isInteger(priority)) return c.json({ error: "priority muss eine Zahl sein" }, 400);
+    // validate "/…/" patterns up front (the engine additionally skips invalid
+    // regexes at match time as defense in depth)
+    if (isRegexPattern(pattern)) {
+      try {
+        new RegExp(pattern.slice(1, -1), "i");
+      } catch {
+        return c.json({ error: `Ungültige Regex in pattern: ${pattern}` }, 400);
+      }
+    }
     const cat = db.prepare("SELECT id FROM categories WHERE id = ?").get(categoryId);
     if (!cat) return c.json({ error: `Kategorie ${categoryId} existiert nicht` }, 400);
 
-    const info = db
-      .prepare("INSERT INTO rules (priority, field, pattern, category_id) VALUES (?, ?, ?, ?)")
-      .run(priority, field, pattern, categoryId);
+    // rule INSERT + immediate application run atomically: either the rule
+    // exists AND was applied, or neither happened
+    const createRule = db.transaction(() => {
+      const info = db
+        .prepare("INSERT INTO rules (priority, field, pattern, category_id) VALUES (?, ?, ?, ?)")
+        .run(priority, field, pattern, categoryId);
+      const applied = applyRulesToUncategorized(db);
+      return { ruleId: info.lastInsertRowid, applied };
+    });
+    const { ruleId, applied } = createRule();
     const rule = db
       .prepare(
         `SELECT r.id, r.priority, r.field, r.pattern, r.category_id,
@@ -186,9 +219,7 @@ export function createApp(db: Database): Hono {
            FROM rules r JOIN categories c ON c.id = r.category_id
           WHERE r.id = ?`
       )
-      .get(info.lastInsertRowid);
-    // apply the new rule set to everything still uncategorized
-    const applied = applyRulesToUncategorized(db);
+      .get(ruleId);
     return c.json({ rule, applied }, 201);
   });
 

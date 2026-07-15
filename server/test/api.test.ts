@@ -70,12 +70,35 @@ describe("import", () => {
     expect(presets[0]).toHaveProperty("label");
   });
 
-  it("imports a file and is idempotent on re-import", async () => {
+  it("imports in-file duplicates as real bookings and is idempotent on re-import", async () => {
+    // duplikate.csv = the same card payment twice on the same day
     const first = (await (await importFixture("duplikate.csv")).json()) as Record<string, unknown>;
-    expect(first).toMatchObject({ imported: 2, duplicates: 1, autoCategorized: 0, uncategorized: 2 });
+    expect(first).toMatchObject({ imported: 2, duplicates: 0, autoCategorized: 0, uncategorized: 2 });
 
     const second = (await (await importFixture("duplikate.csv")).json()) as Record<string, unknown>;
-    expect(second).toMatchObject({ imported: 0, duplicates: 3 });
+    expect(second).toMatchObject({ imported: 0, duplicates: 2 });
+  });
+
+  it("rejects files without a matching header row with 400", async () => {
+    const fd = new FormData();
+    fd.append("file", new File([new TextEncoder().encode("foo;bar\n1;2\n")], "x.csv"));
+    fd.append("accountId", "1");
+    fd.append("presetId", "generic");
+    const res = await app.request("/api/import", { method: "POST", body: fd });
+    expect(res.status).toBe(400);
+    expect(await res.json()).toEqual({
+      error: "Kopfzeile nicht gefunden – passt das gewählte Bank-Preset zur Datei?",
+    });
+  });
+
+  it("rejects uploads over 10 MB with 413", async () => {
+    const fd = new FormData();
+    fd.append("file", new File([new Uint8Array(10 * 1024 * 1024 + 1024)], "riesig.csv"));
+    fd.append("accountId", "1");
+    fd.append("presetId", "generic");
+    const res = await app.request("/api/import", { method: "POST", body: fd });
+    expect(res.status).toBe(413);
+    expect(await res.json()).toHaveProperty("error");
   });
 
   it("rejects unknown preset and missing account", async () => {
@@ -194,6 +217,24 @@ describe("rules", () => {
     expect((await app.request("/api/rules", json({ field: "nope", pattern: "x", categoryId: cat.id }))).status).toBe(400);
     expect((await app.request("/api/rules", json({ field: "both", pattern: "", categoryId: cat.id }))).status).toBe(400);
     expect((await app.request("/api/rules", json({ field: "both", pattern: "x", categoryId: 99999 }))).status).toBe(400);
+  });
+
+  it("rejects invalid /regex/ patterns with 400 but accepts valid ones", async () => {
+    const cat = db.prepare("SELECT id FROM categories LIMIT 1").get() as { id: number };
+
+    const bad = await app.request(
+      "/api/rules",
+      json({ field: "both", pattern: "/([invalid/", categoryId: cat.id })
+    );
+    expect(bad.status).toBe(400);
+    expect(await bad.json()).toHaveProperty("error");
+    expect(db.prepare("SELECT COUNT(*) AS n FROM rules").get()).toEqual({ n: 0 });
+
+    const good = await app.request(
+      "/api/rules",
+      json({ field: "counterparty", pattern: "/^db (vertrieb|fernverkehr)/", categoryId: cat.id })
+    );
+    expect(good.status).toBe(201);
   });
 });
 

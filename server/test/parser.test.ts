@@ -58,7 +58,8 @@ describe("parseBankCsv (generic preset)", () => {
 
   it("reports a missing header row instead of guessing", () => {
     const buf = new TextEncoder().encode("foo;bar\n1;2\n");
-    const { transactions, errors } = parseBankCsv(buf, generic);
+    const { headerFound, transactions, errors } = parseBankCsv(buf, generic);
+    expect(headerFound).toBe(false);
     expect(transactions).toEqual([]);
     expect(errors).toHaveLength(1);
     expect(errors[0]?.message).toContain("Kopfzeile nicht gefunden");

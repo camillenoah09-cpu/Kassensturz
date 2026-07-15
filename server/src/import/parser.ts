@@ -21,6 +21,8 @@ export interface ParseRowError {
 }
 
 export interface ParseResult {
+  /** false = the preset's required header columns were not found in the file. */
+  headerFound: boolean;
   transactions: ParsedTransaction[];
   errors: ParseRowError[];
 }
@@ -49,6 +51,7 @@ export function parseBankCsv(buffer: Uint8Array, preset: ImportPreset): ParseRes
   );
   if (headerRowIndex === -1) {
     return {
+      headerFound: false,
       transactions,
       errors: [
         {
@@ -98,5 +101,5 @@ export function parseBankCsv(buffer: Uint8Array, preset: ImportPreset): ParseRes
     }
   }
 
-  return { transactions, errors };
+  return { headerFound: true, transactions, errors };
 }

@@ -28,7 +28,7 @@ describe("migrations", () => {
     expect(account).toEqual({ name: "Girokonto", type: "giro" });
   });
 
-  it("enforces foreign keys and the unique import_hash", () => {
+  it("enforces foreign keys and the per-account unique import_hash", () => {
     const db = openDb(":memory:");
     migrate(db);
     expect(db.pragma("foreign_keys", { simple: true })).toBe(1);
@@ -40,10 +40,13 @@ describe("migrations", () => {
         .run()
     ).toThrow(/FOREIGN KEY/);
 
+    db.prepare("INSERT INTO accounts (name, type) VALUES ('Zweitkonto', 'giro')").run();
     const insert = db.prepare(
-      "INSERT INTO transactions (account_id, booking_date, amount_cents, import_hash) VALUES (1, '2026-01-01', 1, 'samehash')"
+      "INSERT INTO transactions (account_id, booking_date, amount_cents, import_hash) VALUES (?, '2026-01-01', 1, 'samehash')"
     );
-    insert.run();
-    expect(() => insert.run()).toThrow(/UNIQUE/);
+    insert.run(1);
+    expect(() => insert.run(1)).toThrow(/UNIQUE/);
+    // dedup is scoped per account: same hash on another account is allowed
+    expect(() => insert.run(2)).not.toThrow();
   });
 });

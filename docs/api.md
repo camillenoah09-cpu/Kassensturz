@@ -57,7 +57,10 @@ interface ImportPresetInfo { id: string; label: string; }
 
 interface ImportSummary {
   imported: number;        // neu eingefügte Zeilen
-  duplicates: number;      // per import_hash übersprungen (Re-Import ist idempotent)
+  duplicates: number;      // per import_hash übersprungen — Duplikate ZWISCHEN Importen
+                           // (Re-Import derselben Datei ist idempotent). Exakte Duplikate
+                           // INNERHALB einer Datei sind echte Buchungen und zählen in imported
+                           // (Occurrence-Zähler, Spec in docs/schema.md). Dedup gilt pro Konto.
   errors: Array<{ line: number; message: string }>; // kaputte Zeilen, 1-basierte Zeilennummer
   autoCategorized: number; // von imported: per Regel kategorisiert
   uncategorized: number;   // von imported: ohne Kategorie (= imported - autoCategorized)
@@ -83,16 +86,21 @@ Response `200`: `Category[]` (sortiert nach kind, dann Name; 9 Seed-Kategorien).
 
 ### GET /api/import/presets
 Response `200`: `ImportPresetInfo[]` — aktuell `sparkasse-camt`, `ing`, `generic`.
-**Achtung:** die Bank-Presets sind Annahmen ohne echtes Beispiel-CSV (siehe decisions.md). Bei „Kopfzeile nicht gefunden"-Fehlern in `errors[]`: anderes Preset probieren bzw. anonymisierten Export an den data-engineer geben.
+**Achtung:** die Bank-Presets sind Annahmen ohne echtes Beispiel-CSV (siehe decisions.md). Bei einem `400` „Kopfzeile nicht gefunden": anderes Preset probieren bzw. anonymisierten Export an den data-engineer geben.
 
 ### POST /api/import
 Request: `multipart/form-data` mit Feldern:
-- `file`: die CSV-Datei
+- `file`: die CSV-Datei (**max. 10 MB**)
 - `accountId`: string/number (muss existieren)
 - `presetId`: string (aus /api/import/presets)
 
-Response `200`: `ImportSummary` — `400` bei fehlender Datei, unbekanntem Preset oder Konto.
-Re-Upload derselben Datei: `imported: 0`, alles in `duplicates` (idempotent, getestet).
+Response `200`: `ImportSummary`.
+Fehlerfälle:
+- `400` bei fehlender Datei, unbekanntem Preset oder Konto.
+- `400` `{ error: "Kopfzeile nicht gefunden – passt das gewählte Bank-Preset zur Datei?" }` wenn die Preset-Spalten nicht in der Datei gefunden werden (statt eines stillen `imported: 0`).
+- `413` `{ error }` bei Uploads über 10 MB.
+
+Re-Upload derselben Datei: `imported: 0`, alles in `duplicates` (idempotent, getestet). Exakt doppelte Zeilen **innerhalb** einer Datei (z. B. zweimal derselbe Kartenkauf am selben Tag) sind echte Buchungen und werden beide importiert.
 
 ### GET /api/transactions
 Query-Parameter (alle optional, kombinierbar):
@@ -111,6 +119,6 @@ Response `200`: `Rule[]` (priority absteigend, inkl. `category_name`).
 
 ### POST /api/rules
 Request: `{ field: RuleField; pattern: string; categoryId: number; priority?: number }` (priority default 0)
-Response `201`: `{ rule: Rule; applied: number }` — die Regel wird **sofort** auf alle unkategorisierten Transaktionen angewendet; `applied` = Anzahl dabei kategorisierter Transaktionen. `400` bei ungültigem field/pattern/categoryId.
+Response `201`: `{ rule: Rule; applied: number }` — die Regel wird **sofort** auf alle unkategorisierten Transaktionen angewendet (INSERT + Anwendung laufen atomar in einer Transaktion); `applied` = Anzahl dabei kategorisierter Transaktionen. `400` bei ungültigem field/pattern/categoryId — inklusive syntaktisch ungültiger Regex, wenn `pattern` als `/…/` markiert ist.
 
-Regel-Semantik (für die UI-Erklärung): Regeln laufen nach `priority` absteigend, erster Treffer gewinnt. `pattern` matcht als Substring case-insensitive auf counterparty/purpose/beides; in `/…/` eingeschlossen wird es als Regex (case-insensitive) interpretiert. Ungültige Regex crashen nicht, die Regel greift dann einfach nie.
+Regel-Semantik (für die UI-Erklärung): Regeln laufen nach `priority` absteigend, erster Treffer gewinnt. `pattern` matcht als Substring case-insensitive auf counterparty/purpose/beides; in `/…/` eingeschlossen wird es als Regex (case-insensitive) interpretiert. Ungültige Regex werden bereits bei der Erstellung mit `400` abgelehnt; sollte dennoch eine in der DB landen, crasht sie nicht — die Engine überspringt sie (Defense in depth).

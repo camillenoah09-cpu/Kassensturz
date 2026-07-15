@@ -30,7 +30,9 @@ CREATE TABLE transactions (
   created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ', 'now'))
 );
 
-CREATE UNIQUE INDEX idx_transactions_import_hash ON transactions(import_hash);
+-- Dedup is scoped per account: the same booking on a second account is a
+-- distinct transaction, not a duplicate (decision 2026-07-15, spec in docs/schema.md).
+CREATE UNIQUE INDEX idx_transactions_account_import_hash ON transactions(account_id, import_hash);
 CREATE INDEX idx_transactions_booking_date ON transactions(booking_date);
 CREATE INDEX idx_transactions_category_id ON transactions(category_id);
 

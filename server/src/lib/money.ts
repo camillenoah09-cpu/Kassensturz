@@ -17,8 +17,9 @@ export function parseGermanAmount(raw: string): number {
   }
   const sign = m[1] === "-" ? -1 : 1;
   const intPart = (m[2] as string).replace(/\./g, "");
+  // after padEnd, centPart is always 2 digits ("" -> "00")
   const centPart = (m[3] ?? "").padEnd(2, "0");
-  const total = Number(intPart) * 100 + (centPart === "" ? 0 : Number(centPart));
+  const total = Number(intPart) * 100 + Number(centPart);
   if (!Number.isSafeInteger(total)) {
     throw new Error(`Betrag außerhalb des sicheren Integer-Bereichs: "${raw}"`);
   }

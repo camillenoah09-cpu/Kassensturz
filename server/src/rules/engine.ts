@@ -24,7 +24,12 @@ export interface CategorizableTx {
   purpose: string | null;
 }
 
-function isRegexPattern(pattern: string): boolean {
+/**
+ * "/…/" marks a regex pattern. Exported so the API can validate regex syntax
+ * at rule creation (400 on invalid); the engine still skips invalid regexes
+ * at match time as defense in depth.
+ */
+export function isRegexPattern(pattern: string): boolean {
   return pattern.length > 2 && pattern.startsWith("/") && pattern.endsWith("/");
 }
 

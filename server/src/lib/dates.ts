@@ -8,6 +8,14 @@
  */
 const DATE_RE = /^(\d{1,2})\.(\d{1,2})\.(\d{4}|\d{2})$/;
 
+/** Days per month in a non-leap year, index 0 = January. */
+const DAYS_IN_MONTH = [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31] as const;
+
+/** Gregorian leap year rule — pure arithmetic, no Date objects. */
+function isLeapYear(year: number): boolean {
+  return (year % 4 === 0 && year % 100 !== 0) || year % 400 === 0;
+}
+
 export function parseGermanDate(raw: string): string {
   const s = raw.trim();
   const m = DATE_RE.exec(s);
@@ -22,8 +30,15 @@ export function parseGermanDate(raw: string): string {
 
   const dayNum = Number(day);
   const monthNum = Number(month);
-  if (monthNum < 1 || monthNum > 12 || dayNum < 1 || dayNum > 31) {
+  const yearNum = Number(year);
+  if (monthNum < 1 || monthNum > 12 || dayNum < 1) {
     throw new Error(`Datum ungültig: "${raw}"`);
+  }
+  // Calendar check: reject impossible days like 31.02. or 29.02. in non-leap years.
+  const maxDay =
+    monthNum === 2 && isLeapYear(yearNum) ? 29 : (DAYS_IN_MONTH[monthNum - 1] as number);
+  if (dayNum > maxDay) {
+    throw new Error(`Datum ungültig: "${raw}" (Tag ${dayNum} existiert nicht in Monat ${monthNum})`);
   }
   return `${year}-${month}-${day}`;
 }
