@@ -32,12 +32,14 @@ Ja → Phase 2. Nein → Import/Regeln schärfen, nichts Neues anfangen.
 
 Kontext: Noahs „Sparen/Depot"-Umbuchungen gehen real auf seine Kreditkarte (Online-Zahlungen). Damit das Bild stimmt: Kreditkarte als eigenes Konto mit eigenem CSV-Import (KK-Ausgaben = echte Ausgaben), Umbuchungen differenzierbar (Sparkonto vs. Kreditkarten-Aufladung), bestehende Buchungen umkategorisierbar.
 
-- [ ] Konto-Typ 'credit' (Migration! echte Daten in data/ — nur additiv, Backup liegt in data/) + Konto-Anlage in der UI
-- [ ] Eigene Kategorien anlegen (POST /api/categories + UI), v. a. weitere transfer-Kategorien wie „Kreditkarte (Aufladung)"
-- [ ] Nachträgliches Umkategorisieren in der Transaktionsliste (Kategorie-Zelle editierbar, auch zurück auf „keine")
-- [ ] Kreditkarten-CSV-Preset: erst echten anonymisierten Export von Noah ansehen, dann Preset — nicht raten
+- [x] Konto-Typ 'credit' (Migration 003, auf echter DB gelaufen und verifiziert; Backup in data/) + Konto-Anlage in der UI
+- [x] Eigene Kategorien anlegen (POST /api/categories + UI), v. a. weitere transfer-Kategorien wie „Kreditkarte (Aufladung)"
+- [x] Nachträgliches Umkategorisieren in der Transaktionsliste (Kategorie-Zelle editierbar, auch zurück auf „keine")
+- [x] Kreditkarten-CSV-Preset „vr-bank": gegen Noahs echte Kopfzeile gebaut (Semikolon + Tab, UTF-8/UTF-16/Latin-1); falsches Preset → klarer 400 mit Preset-Vorschlag
 
 **Gate:** Noah legt sein Kreditkarten-Konto + eine eigene transfer-Kategorie an, kategorisiert die bestehenden KK-Aufladungen um und importiert einen echten KK-Auszug. Danach: Giro→KK-Umbuchung bleibt neutral, KK-Ausgaben erscheinen als Ausgaben im Dashboard-Gesamtbild.
+
+**Stand 2026-07-16:** Gebaut, reviewt (alle Findings gefixt), QA grün (195 Tests gesamt, inkl. E2E-Gate-Szenario). Kompletter Flow browser-verifiziert gegen Wegwerf-DB (KASSENSTURZ_DB): Konto-Anlage, Kategorie-Anlage, Umkategorisieren, VR-Import (4/4, falsches Preset → klare Fehlermeldung mit Vorschlag), Dashboard zeigt Aufladung neutral. Echte DB unangetastet (56 Buchungen, verifiziert). **Gate wartet auf Noah** (echter KK-Export).
 
 ## Phase 3 — Sparziele
 
