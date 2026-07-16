@@ -28,6 +28,12 @@ export function TransactionsView({ onDataChanged }: Props) {
   const [state, setState] = useState<LoadState>({ status: "loading" });
   const [categories, setCategories] = useState<Category[]>([]);
   const [editingId, setEditingId] = useState<number | null>(null);
+  // Row ids with a PATCH in flight. While a row is saving, its editor stays
+  // disabled and further submits are ignored — two overlapping PATCHes on the
+  // SAME row could otherwise resolve out of order and leave stale data on
+  // screen until the next reload. A Set (not a single id) because two
+  // DIFFERENT rows may save concurrently, which is harmless.
+  const [savingIds, setSavingIds] = useState<ReadonlySet<number>>(new Set());
   const [actionError, setActionError] = useState<string | null>(null);
 
   useEffect(() => {
@@ -62,7 +68,9 @@ export function TransactionsView({ onDataChanged }: Props) {
   // The editor closes on change (optimistic UX for a local API); the row is
   // replaced with the server response, which carries the fresh category_name.
   async function saveCategory(id: number, categoryId: number | null) {
+    if (savingIds.has(id)) return; // in-flight guard: one PATCH per row
     setActionError(null);
+    setSavingIds((prev) => new Set(prev).add(id));
     try {
       const updated = await patchTransactionCategory(id, categoryId);
       setState((prev) =>
@@ -76,6 +84,12 @@ export function TransactionsView({ onDataChanged }: Props) {
       onDataChanged();
     } catch (err) {
       setActionError(err instanceof Error ? err.message : "Unbekannter Fehler");
+    } finally {
+      setSavingIds((prev) => {
+        const next = new Set(prev);
+        next.delete(id);
+        return next;
+      });
     }
   }
 
@@ -154,7 +168,7 @@ export function TransactionsView({ onDataChanged }: Props) {
                   {t.purpose ?? "—"}
                 </td>
                 <td className="category">
-                  {editingId === t.id ? (
+                  {editingId === t.id && !savingIds.has(t.id) ? (
                     <select
                       autoFocus
                       aria-label="Kategorie ändern"
@@ -181,12 +195,15 @@ export function TransactionsView({ onDataChanged }: Props) {
                       type="button"
                       className="cell-edit"
                       title="Kategorie ändern"
+                      disabled={savingIds.has(t.id)}
                       onClick={() => {
                         setActionError(null);
                         setEditingId(t.id);
                       }}
                     >
-                      {t.category_name ?? "—"}
+                      {savingIds.has(t.id)
+                        ? "Speichere …"
+                        : (t.category_name ?? "—")}
                     </button>
                   )}
                 </td>

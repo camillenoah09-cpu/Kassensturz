@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { CategoryOptions, KIND_LABEL } from "../components/CategoryOptions";
 import type { Category, CategoryKind, RuleField, Transaction } from "../lib/api";
 import {
@@ -43,6 +43,16 @@ export function UncategorizedView({ onDataChanged }: Props) {
   const [notice, setNotice] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+
+  // Unmount guard for callbacks outside effects (handleCategoryCreated):
+  // they set state after an await and must not do so once unmounted.
+  const mountedRef = useRef(true);
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+    };
+  }, []);
 
   const load = useCallback(async (signal?: { cancelled: boolean }) => {
     setState({ status: "loading" });
@@ -133,8 +143,11 @@ export function UncategorizedView({ onDataChanged }: Props) {
     setShowCategoryForm(false);
     setNotice(`Kategorie „${created.name}“ angelegt.`);
     try {
-      setCategories(await getCategories());
+      const fresh = await getCategories();
+      if (!mountedRef.current) return;
+      setCategories(fresh);
     } catch {
+      if (!mountedRef.current) return;
       setCategories((prev) => (prev ? [...prev, created] : [created]));
     }
   }

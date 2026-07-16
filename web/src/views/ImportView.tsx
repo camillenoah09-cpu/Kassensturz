@@ -41,6 +41,16 @@ export function ImportView({ onDataChanged }: Props) {
   const [submitError, setSubmitError] = useState<string | null>(null);
   const [summary, setSummary] = useState<ImportSummary | null>(null);
 
+  // Unmount guard for callbacks outside effects (handleAccountCreated):
+  // they set state after an await and must not do so once unmounted.
+  const mountedRef = useRef(true);
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+    };
+  }, []);
+
   useEffect(() => {
     let cancelled = false;
     (async () => {
@@ -91,8 +101,11 @@ export function ImportView({ onDataChanged }: Props) {
     setShowAccountForm(false);
     setAccountId(String(created.id));
     try {
-      setAccounts(await getAccounts());
+      const fresh = await getAccounts();
+      if (!mountedRef.current) return;
+      setAccounts(fresh);
     } catch {
+      if (!mountedRef.current) return;
       setAccounts((prev) => (prev ? [...prev, created] : [created]));
     }
   }
@@ -240,9 +253,10 @@ export function ImportView({ onDataChanged }: Props) {
                 ))}
               </ul>
               <p className="hint">
-                Hinweis: Die Bank-Presets basieren auf Annahmen ohne echtes
-                Beispiel-CSV. Bei „Kopfzeile nicht gefunden" ein anderes Preset
-                probieren.
+                Hinweis: Die Presets Sparkasse und ING basieren auf
+                unverifizierten Annahmen — bei „Kopfzeile nicht gefunden“
+                bitte anonymisierte Beispielzeilen liefern. VR-Bank ist gegen
+                einen echten Export verifiziert.
               </p>
             </>
           )}
