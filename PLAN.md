@@ -26,7 +26,18 @@ Ja → Phase 2. Nein → Import/Regeln schärfen, nichts Neues anfangen.
 
 **Gate:** Ein Blick beantwortet „Wo steht der Monat, und was frisst das Geld?" — ohne einen einzigen Klick.
 
-**Stand 2026-07-16:** Alles gebaut (Dashboard ist Default-View), reviewt (Findings gefixt, u. a. Erstattungs-Monate im Trend korrekt unter null statt als Phantom-Ausgabe), QA grün (153 Tests inkl. adversarialer Summen-Nachrechnung; Lese-Smoke gegen echte DB: 20/20 Invarianten). Browser-verifiziert gegen echte Juni-Daten: Saldo und Sparquote handnachgerechnet korrekt, Transfers außen vor, Unkategorisiert-Warnung verlinkt zur Queue. **Gate wartet auf Noah** (Ein-Blick-Test + Zahlen-Gegenprobe gegen Bank-App).
+**Stand 2026-07-16:** Alles gebaut (Dashboard ist Default-View), reviewt (Findings gefixt, u. a. Erstattungs-Monate im Trend korrekt unter null statt als Phantom-Ausgabe), QA grün (153 Tests inkl. adversarialer Summen-Nachrechnung; Lese-Smoke gegen echte DB: 20/20 Invarianten). Browser-verifiziert gegen echte Juni-Daten. **Gate von Noah bestätigt am 2026-07-16 — mit Änderungswunsch → Phase 2b.**
+
+## Phase 2b — Kreditkarte & eigene Kategorien (Noahs Gate-2-Feedback)
+
+Kontext: Noahs „Sparen/Depot"-Umbuchungen gehen real auf seine Kreditkarte (Online-Zahlungen). Damit das Bild stimmt: Kreditkarte als eigenes Konto mit eigenem CSV-Import (KK-Ausgaben = echte Ausgaben), Umbuchungen differenzierbar (Sparkonto vs. Kreditkarten-Aufladung), bestehende Buchungen umkategorisierbar.
+
+- [ ] Konto-Typ 'credit' (Migration! echte Daten in data/ — nur additiv, Backup liegt in data/) + Konto-Anlage in der UI
+- [ ] Eigene Kategorien anlegen (POST /api/categories + UI), v. a. weitere transfer-Kategorien wie „Kreditkarte (Aufladung)"
+- [ ] Nachträgliches Umkategorisieren in der Transaktionsliste (Kategorie-Zelle editierbar, auch zurück auf „keine")
+- [ ] Kreditkarten-CSV-Preset: erst echten anonymisierten Export von Noah ansehen, dann Preset — nicht raten
+
+**Gate:** Noah legt sein Kreditkarten-Konto + eine eigene transfer-Kategorie an, kategorisiert die bestehenden KK-Aufladungen um und importiert einen echten KK-Auszug. Danach: Giro→KK-Umbuchung bleibt neutral, KK-Ausgaben erscheinen als Ausgaben im Dashboard-Gesamtbild.
 
 ## Phase 3 — Sparziele
 
