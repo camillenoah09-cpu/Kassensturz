@@ -187,6 +187,38 @@ button.link:hover {
   margin-bottom: 14px;
 }
 
+/* --- Inline create forms (account, category) ----------------------------- */
+
+.view-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.inline-form {
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  background: var(--bg-raised);
+  padding: 10px 12px;
+  margin-bottom: 14px;
+}
+
+.inline-form .form-row {
+  margin-bottom: 0;
+}
+
+/* Fields sit on the raised panel; drop to the page background for contrast. */
+.inline-form select,
+.inline-form input[type="text"] {
+  background: var(--bg);
+}
+
+.inline-form .state.error {
+  margin: 10px 0 0;
+  padding: 0 0 0 10px;
+}
+
 /* --- Tables ------------------------------------------------------------- */
 
 table {
@@ -236,6 +268,35 @@ td.counterparty {
 td.category {
   white-space: nowrap;
   color: var(--text-dim);
+}
+
+/* Editable category cell (TransactionsView): looks like plain text, reveals
+   the affordance on hover — calm and dense, no permanent chrome. */
+
+button.cell-edit {
+  background: none;
+  border: none;
+  padding: 0;
+  font: inherit;
+  color: var(--text-dim);
+  cursor: pointer;
+  text-align: left;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+button.cell-edit:hover {
+  color: var(--text);
+  text-decoration: underline dotted;
+  text-underline-offset: 2px;
+}
+
+td.category select {
+  font-size: 13px;
+  padding: 2px 6px;
+  margin: -3px 0;
 }
 
 th.amount,

@@ -1,26 +1,50 @@
 import { useEffect, useState } from "react";
-import type { Transaction } from "../lib/api";
-import { getTransactions } from "../lib/api";
+import { CategoryOptions } from "../components/CategoryOptions";
+import type { Category, Transaction } from "../lib/api";
+import {
+  getCategories,
+  getTransactions,
+  patchTransactionCategory,
+} from "../lib/api";
+import {
+  categoryIdFromSelectValue,
+  selectValueFromCategoryId,
+} from "../lib/categorySelect";
 import { formatCents } from "../lib/format";
 import { currentMonth, monthLabel, shiftMonth } from "../lib/month";
+
+interface Props {
+  onDataChanged: () => void;
+}
 
 type LoadState =
   | { status: "loading" }
   | { status: "error"; message: string }
   | { status: "ready"; rows: Transaction[] };
 
-export function TransactionsView() {
+export function TransactionsView({ onDataChanged }: Props) {
   const [month, setMonth] = useState<string>(currentMonth());
   const [allMonths, setAllMonths] = useState(false);
   const [state, setState] = useState<LoadState>({ status: "loading" });
+  const [categories, setCategories] = useState<Category[]>([]);
+  const [editingId, setEditingId] = useState<number | null>(null);
+  const [actionError, setActionError] = useState<string | null>(null);
 
   useEffect(() => {
     let cancelled = false;
     setState({ status: "loading" });
+    setEditingId(null);
+    setActionError(null);
     (async () => {
       try {
-        const rows = await getTransactions(allMonths ? {} : { month });
-        if (!cancelled) setState({ status: "ready", rows });
+        const [rows, cats] = await Promise.all([
+          getTransactions(allMonths ? {} : { month }),
+          getCategories(),
+        ]);
+        if (!cancelled) {
+          setState({ status: "ready", rows });
+          setCategories(cats);
+        }
       } catch (err) {
         if (!cancelled) {
           setState({
@@ -34,6 +58,26 @@ export function TransactionsView() {
       cancelled = true;
     };
   }, [month, allMonths]);
+
+  // The editor closes on change (optimistic UX for a local API); the row is
+  // replaced with the server response, which carries the fresh category_name.
+  async function saveCategory(id: number, categoryId: number | null) {
+    setActionError(null);
+    try {
+      const updated = await patchTransactionCategory(id, categoryId);
+      setState((prev) =>
+        prev.status === "ready"
+          ? {
+              status: "ready",
+              rows: prev.rows.map((r) => (r.id === id ? updated : r)),
+            }
+          : prev,
+      );
+      onDataChanged();
+    } catch (err) {
+      setActionError(err instanceof Error ? err.message : "Unbekannter Fehler");
+    }
+  }
 
   return (
     <section>
@@ -74,6 +118,12 @@ export function TransactionsView() {
         <p className="state error">Fehler beim Laden: {state.message}</p>
       )}
 
+      {actionError && (
+        <p className="state error">
+          Kategorie konnte nicht geändert werden: {actionError}
+        </p>
+      )}
+
       {state.status === "ready" && state.rows.length === 0 && (
         <p className="state">
           {allMonths
@@ -103,7 +153,43 @@ export function TransactionsView() {
                 <td className="purpose" title={t.purpose ?? ""}>
                   {t.purpose ?? "—"}
                 </td>
-                <td className="category">{t.category_name ?? "—"}</td>
+                <td className="category">
+                  {editingId === t.id ? (
+                    <select
+                      autoFocus
+                      aria-label="Kategorie ändern"
+                      defaultValue={selectValueFromCategoryId(t.category_id)}
+                      onChange={(e) => {
+                        setEditingId(null);
+                        void saveCategory(
+                          t.id,
+                          categoryIdFromSelectValue(e.target.value),
+                        );
+                      }}
+                      onBlur={() => setEditingId(null)}
+                      onKeyDown={(e) => {
+                        if (e.key === "Escape") setEditingId(null);
+                      }}
+                    >
+                      <CategoryOptions
+                        categories={categories}
+                        emptyLabel="— keine —"
+                      />
+                    </select>
+                  ) : (
+                    <button
+                      type="button"
+                      className="cell-edit"
+                      title="Kategorie ändern"
+                      onClick={() => {
+                        setActionError(null);
+                        setEditingId(t.id);
+                      }}
+                    >
+                      {t.category_name ?? "—"}
+                    </button>
+                  )}
+                </td>
                 <td
                   className={`amount ${t.amount_cents < 0 ? "neg" : "pos"}`}
                 >

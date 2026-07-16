@@ -1,7 +1,7 @@
 // Typed client for the server API (contract: docs/api.md).
 // All paths are relative; the Vite dev proxy forwards /api to the server.
 
-export type AccountType = "giro" | "depot" | "cash";
+export type AccountType = "giro" | "depot" | "cash" | "credit";
 export type CategoryKind = "income" | "expense" | "transfer";
 export type RuleField = "counterparty" | "purpose" | "both";
 
@@ -134,8 +134,31 @@ export function getAccounts(): Promise<Account[]> {
   return request<Account[]>("/api/accounts");
 }
 
+export function createAccount(input: {
+  name: string;
+  type: AccountType;
+  iban?: string;
+}): Promise<Account> {
+  return request<Account>("/api/accounts", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(input),
+  });
+}
+
 export function getCategories(): Promise<Category[]> {
   return request<Category[]>("/api/categories");
+}
+
+export function createCategory(input: {
+  name: string;
+  kind: CategoryKind;
+}): Promise<Category> {
+  return request<Category>("/api/categories", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(input),
+  });
 }
 
 export function getImportPresets(): Promise<ImportPresetInfo[]> {

@@ -1,10 +1,29 @@
 import { useEffect, useRef, useState } from "react";
-import type { Account, ImportPresetInfo, ImportSummary } from "../lib/api";
-import { getAccounts, getImportPresets, postImport } from "../lib/api";
+import type {
+  Account,
+  AccountType,
+  ImportPresetInfo,
+  ImportSummary,
+} from "../lib/api";
+import {
+  createAccount,
+  getAccounts,
+  getImportPresets,
+  postImport,
+} from "../lib/api";
 
 interface Props {
   onDataChanged: () => void;
 }
+
+const ACCOUNT_TYPES: AccountType[] = ["giro", "depot", "cash", "credit"];
+
+const ACCOUNT_TYPE_LABEL: Record<AccountType, string> = {
+  giro: "Girokonto",
+  depot: "Depot",
+  cash: "Bargeld",
+  credit: "Kreditkarte",
+};
 
 export function ImportView({ onDataChanged }: Props) {
   const [accounts, setAccounts] = useState<Account[] | null>(null);
@@ -15,6 +34,8 @@ export function ImportView({ onDataChanged }: Props) {
   const [presetId, setPresetId] = useState<string>("");
   const [file, setFile] = useState<File | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
+
+  const [showAccountForm, setShowAccountForm] = useState(false);
 
   const [submitting, setSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
@@ -63,6 +84,19 @@ export function ImportView({ onDataChanged }: Props) {
     }
   }
 
+  // After creating an account: reload the list (fresh server order) and
+  // preselect the new account. If the reload fails, fall back to appending
+  // the created account so it is usable either way.
+  async function handleAccountCreated(created: Account) {
+    setShowAccountForm(false);
+    setAccountId(String(created.id));
+    try {
+      setAccounts(await getAccounts());
+    } catch {
+      setAccounts((prev) => (prev ? [...prev, created] : [created]));
+    }
+  }
+
   if (loadError) {
     return (
       <section>
@@ -82,13 +116,18 @@ export function ImportView({ onDataChanged }: Props) {
   }
 
   if (accounts.length === 0) {
+    // Empty DB is not a dead end anymore: offer account creation right here.
     return (
       <section>
         <h2>Import</h2>
         <p className="state">
-          Kein Konto vorhanden — die Datenbank scheint leer zu sein. Bitte
-          Server-Seed prüfen.
+          Kein Konto vorhanden — lege zuerst ein Konto an, dann kann importiert
+          werden.
         </p>
+        <NewAccountForm
+          onCreated={(a) => void handleAccountCreated(a)}
+          onCancel={null}
+        />
       </section>
     );
   }
@@ -124,6 +163,14 @@ export function ImportView({ onDataChanged }: Props) {
               ))}
             </select>
           </div>
+          <button
+            type="button"
+            className="link"
+            aria-expanded={showAccountForm}
+            onClick={() => setShowAccountForm((v) => !v)}
+          >
+            Neues Konto
+          </button>
           <div>
             <label htmlFor="import-preset">Preset</label>
             <select
@@ -157,6 +204,13 @@ export function ImportView({ onDataChanged }: Props) {
           </button>
         </div>
       </form>
+
+      {showAccountForm && (
+        <NewAccountForm
+          onCreated={(a) => void handleAccountCreated(a)}
+          onCancel={() => setShowAccountForm(false)}
+        />
+      )}
 
       {submitError && (
         <p className="state error">Import fehlgeschlagen: {submitError}</p>
@@ -195,5 +249,101 @@ export function ImportView({ onDataChanged }: Props) {
         </div>
       )}
     </section>
+  );
+}
+
+/**
+ * Compact inline form to create an account. Lives OUTSIDE the import <form>
+ * (nested forms are invalid HTML). Owns its field/busy/error state; the
+ * parent reloads the account list via onCreated.
+ */
+function NewAccountForm({
+  onCreated,
+  onCancel,
+}: {
+  onCreated: (account: Account) => void;
+  onCancel: (() => void) | null;
+}) {
+  const [name, setName] = useState("");
+  const [type, setType] = useState<AccountType>("giro");
+  const [iban, setIban] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  async function handleSubmit(e: React.FormEvent) {
+    e.preventDefault();
+    const trimmed = name.trim();
+    if (trimmed === "") return;
+    setBusy(true);
+    setError(null);
+    try {
+      const ibanTrimmed = iban.trim();
+      const created = await createAccount({
+        name: trimmed,
+        type,
+        ...(ibanTrimmed !== "" ? { iban: ibanTrimmed } : {}),
+      });
+      onCreated(created);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Unbekannter Fehler");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <form className="inline-form" onSubmit={handleSubmit}>
+      <div className="form-row">
+        <div>
+          <label htmlFor="new-account-name">Name</label>
+          <input
+            id="new-account-name"
+            type="text"
+            autoFocus
+            size={22}
+            value={name}
+            onChange={(e) => setName(e.target.value)}
+            placeholder="z. B. Kreditkarte VR-Bank"
+          />
+        </div>
+        <div>
+          <label htmlFor="new-account-type">Typ</label>
+          <select
+            id="new-account-type"
+            value={type}
+            onChange={(e) => setType(e.target.value as AccountType)}
+          >
+            {ACCOUNT_TYPES.map((t) => (
+              <option key={t} value={t}>
+                {ACCOUNT_TYPE_LABEL[t]}
+              </option>
+            ))}
+          </select>
+        </div>
+        <div>
+          <label htmlFor="new-account-iban">IBAN (optional)</label>
+          <input
+            id="new-account-iban"
+            type="text"
+            size={26}
+            value={iban}
+            onChange={(e) => setIban(e.target.value)}
+          />
+        </div>
+        <button
+          type="submit"
+          className="action"
+          disabled={busy || name.trim() === ""}
+        >
+          {busy ? "Lege an …" : "Konto anlegen"}
+        </button>
+        {onCancel && (
+          <button type="button" className="link" onClick={onCancel}>
+            Abbrechen
+          </button>
+        )}
+      </div>
+      {error && <p className="state error">Fehler: {error}</p>}
+    </form>
   );
 }

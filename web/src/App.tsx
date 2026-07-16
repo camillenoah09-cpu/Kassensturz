@@ -75,7 +75,9 @@ export function App() {
         <DashboardView onGoToUncategorized={() => setView("uncategorized")} />
       )}
       {view === "import" && <ImportView onDataChanged={refreshUncatCount} />}
-      {view === "transactions" && <TransactionsView />}
+      {view === "transactions" && (
+        <TransactionsView onDataChanged={refreshUncatCount} />
+      )}
       {view === "uncategorized" && (
         <UncategorizedView onDataChanged={refreshUncatCount} />
       )}

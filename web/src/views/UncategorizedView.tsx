@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useState } from "react";
-import type { Category, RuleField, Transaction } from "../lib/api";
+import { CategoryOptions, KIND_LABEL } from "../components/CategoryOptions";
+import type { Category, CategoryKind, RuleField, Transaction } from "../lib/api";
 import {
+  createCategory,
   getCategories,
   getTransactions,
   patchTransactionCategory,
@@ -24,36 +26,20 @@ interface RuleDraft {
   categoryId: string; // select value; "" = not chosen yet
 }
 
-const KIND_LABEL: Record<Category["kind"], string> = {
-  income: "Einnahme",
-  expense: "Ausgabe",
-  transfer: "Umbuchung",
-};
-
 const FIELD_LABEL: Record<RuleField, string> = {
   counterparty: "Gegenpartei",
   purpose: "Verwendungszweck",
   both: "Beides",
 };
 
-/** Shared option list for both category selects (assign + rule form). */
-function CategoryOptions({ categories }: { categories: Category[] }) {
-  return (
-    <>
-      <option value="">Wählen …</option>
-      {categories.map((c) => (
-        <option key={c.id} value={c.id}>
-          {c.name} ({KIND_LABEL[c.kind]})
-        </option>
-      ))}
-    </>
-  );
-}
+// Order for the new-category form: expense is the common case.
+const KIND_ORDER: CategoryKind[] = ["expense", "income", "transfer"];
 
 export function UncategorizedView({ onDataChanged }: Props) {
   const [state, setState] = useState<LoadState>({ status: "loading" });
   const [categories, setCategories] = useState<Category[] | null>(null);
   const [draft, setDraft] = useState<RuleDraft | null>(null);
+  const [showCategoryForm, setShowCategoryForm] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -141,6 +127,18 @@ export function UncategorizedView({ onDataChanged }: Props) {
     }
   }
 
+  // After creating a category: reload the list so BOTH selects (assign + rule
+  // form) see it immediately. If the reload fails, append the created one.
+  async function handleCategoryCreated(created: Category) {
+    setShowCategoryForm(false);
+    setNotice(`Kategorie „${created.name}“ angelegt.`);
+    try {
+      setCategories(await getCategories());
+    } catch {
+      setCategories((prev) => (prev ? [...prev, created] : [created]));
+    }
+  }
+
   if (state.status === "loading") {
     return (
       <section>
@@ -163,7 +161,27 @@ export function UncategorizedView({ onDataChanged }: Props) {
 
   return (
     <section>
-      <h2>Unkategorisiert ({state.rows.length})</h2>
+      <div className="view-head">
+        <h2>Unkategorisiert ({state.rows.length})</h2>
+        <button
+          type="button"
+          className="link"
+          aria-expanded={showCategoryForm}
+          onClick={() => {
+            setShowCategoryForm((v) => !v);
+            setNotice(null);
+          }}
+        >
+          Neue Kategorie
+        </button>
+      </div>
+
+      {showCategoryForm && (
+        <NewCategoryForm
+          onCreated={(c) => void handleCategoryCreated(c)}
+          onCancel={() => setShowCategoryForm(false)}
+        />
+      )}
 
       {notice && <p className="notice">{notice}</p>}
       {actionError && <p className="state error">Fehler: {actionError}</p>}
@@ -204,6 +222,84 @@ export function UncategorizedView({ onDataChanged }: Props) {
         </table>
       )}
     </section>
+  );
+}
+
+/**
+ * Compact inline form to create a category (e.g. a transfer category like
+ * „Kreditkarte (Aufladung)“). Owns its field/busy/error state; a 409
+ * („Kategorie existiert bereits“) shows up as inline error.
+ */
+function NewCategoryForm({
+  onCreated,
+  onCancel,
+}: {
+  onCreated: (category: Category) => void;
+  onCancel: () => void;
+}) {
+  const [name, setName] = useState("");
+  const [kind, setKind] = useState<CategoryKind>("expense");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  async function handleSubmit(e: React.FormEvent) {
+    e.preventDefault();
+    const trimmed = name.trim();
+    if (trimmed === "") return;
+    setBusy(true);
+    setError(null);
+    try {
+      const created = await createCategory({ name: trimmed, kind });
+      onCreated(created);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Unbekannter Fehler");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <form className="inline-form" onSubmit={handleSubmit}>
+      <div className="form-row">
+        <div>
+          <label htmlFor="new-category-name">Name</label>
+          <input
+            id="new-category-name"
+            type="text"
+            autoFocus
+            size={26}
+            value={name}
+            onChange={(e) => setName(e.target.value)}
+            placeholder="z. B. Kreditkarte (Aufladung)"
+          />
+        </div>
+        <div>
+          <label htmlFor="new-category-kind">Art</label>
+          <select
+            id="new-category-kind"
+            value={kind}
+            onChange={(e) => setKind(e.target.value as CategoryKind)}
+          >
+            {KIND_ORDER.map((k) => (
+              <option key={k} value={k}>
+                {KIND_LABEL[k]}
+              </option>
+            ))}
+          </select>
+        </div>
+        <button
+          type="submit"
+          className="action"
+          disabled={busy || name.trim() === ""}
+        >
+          {busy ? "Lege an …" : "Kategorie anlegen"}
+        </button>
+        <button type="button" className="link" onClick={onCancel}>
+          Abbrechen
+        </button>
+      </div>
+      {error && <p className="state error">Fehler: {error}</p>}
+    </form>
   );
 }
 
