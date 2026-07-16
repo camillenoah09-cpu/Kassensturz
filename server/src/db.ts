@@ -51,7 +51,7 @@ const FK_OFF_MARKER = /^--\s*runner:foreign_keys\s*=\s*off\s*$/i;
  * match the marker text inside SQL string literals (e.g. seed data quoting
  * the marker) and silently run such a migration with foreign keys off.
  */
-function hasFkOffMarker(sql: string): boolean {
+export function hasFkOffMarker(sql: string): boolean {
   for (const rawLine of sql.split(/\r?\n/)) {
     const line = rawLine.trim();
     if (line === "") continue;

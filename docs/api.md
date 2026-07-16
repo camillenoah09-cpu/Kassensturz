@@ -108,7 +108,10 @@ Response `200`: `ImportSummary`.
 Fehlerfälle:
 - `400` bei fehlender Datei, unbekanntem Preset oder Konto.
 - `400` `{ error: "Kopfzeile nicht gefunden – passt das gewählte Bank-Preset zur Datei?" }` wenn die Preset-Spalten nicht in der Datei gefunden werden (statt eines stillen `imported: 0`).
+- `400` `{ error: "Kopfzeile passt nur teilweise zum Preset \"…\" — Spalte \"…\" fehlt. …" }` wenn Buchungstag+Betrag matchen, aber eine weitere im Preset gemappte Spalte fehlt (falsches Preset gewählt). Die Meldung nennt Presets, deren Mapping vollständig zur Kopfzeile passt. Früher wurde in diesem Fall still mit leerer Gegenpartei importiert — das ist bewusst abgeschafft (Dedup-Hash und Regeln wären kaputt).
 - `413` `{ error }` bei Uploads über 10 MB.
+
+Encoding-Erkennung: UTF-8 (mit/ohne BOM), UTF-16LE/BE mit BOM (Excel-„Unicode Text"-Kopien) und ISO-8859-1-Fallback.
 
 Re-Upload derselben Datei: `imported: 0`, alles in `duplicates` (idempotent, getestet). Exakt doppelte Zeilen **innerhalb** einer Datei (z. B. zweimal derselbe Kartenkauf am selben Tag) sind echte Buchungen und werden beide importiert.
 

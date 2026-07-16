@@ -163,6 +163,32 @@ describe("import", () => {
     ]);
   });
 
+  it("rejects a partially matching preset with 400 and suggests the fitting one", async () => {
+    // Sparkasse preset on a VR file: Buchungstag+Betrag match, counterparty doesn't
+    const res = await importFixture("vr-bank.csv", "sparkasse-camt");
+    expect(res.status).toBe(400);
+    const body = (await res.json()) as { error: string };
+    expect(body.error).toContain("passt nur teilweise");
+    expect(body.error).toContain("VR-Bank");
+  });
+
+  it("imports the UTF-16LE Excel copy identically (dedups against the semicolon original)", async () => {
+    const res = await app.request("/api/accounts", json({ name: "Kreditkarte", type: "credit" }));
+    const account = (await res.json()) as { id: number };
+
+    const first = (await (
+      await importFixture("vr-bank.csv", "vr-bank", String(account.id))
+    ).json()) as Record<string, unknown>;
+    expect(first).toMatchObject({ imported: 4, duplicates: 0 });
+
+    // same statement copied out of Excel as "Unicode Text": UTF-16LE + BOM + tabs
+    const second = (await (
+      await importFixture("vr-bank-utf16.csv", "vr-bank", String(account.id))
+    ).json()) as Record<string, unknown>;
+    expect(second).toMatchObject({ imported: 0, duplicates: 4 });
+    expect(second.errors).toEqual([]);
+  });
+
   it("imports in-file duplicates as real bookings and is idempotent on re-import", async () => {
     // duplikate.csv = the same card payment twice on the same day
     const first = (await (await importFixture("duplikate.csv")).json()) as Record<string, unknown>;

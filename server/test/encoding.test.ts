@@ -14,6 +14,19 @@ describe("decodeCsvBuffer", () => {
     expect(decodeCsvBuffer(buf)).toBe("Empfänger;Größe;Weiß");
   });
 
+  it("decodes UTF-16LE with BOM (Excel 'Unicode Text' copies)", () => {
+    const text = "Datum;Betrag\n01.06.2026;-5,00\nBäckerei Müller";
+    const bytes = Buffer.from("\ufeff" + text, "utf16le");
+    expect(decodeCsvBuffer(new Uint8Array(bytes))).toBe(text);
+  });
+
+  it("decodes UTF-16BE with BOM", () => {
+    const text = "Datum;Betrag\nÜberweisung";
+    const bytes = Buffer.from("\ufeff" + text, "utf16le");
+    bytes.swap16();
+    expect(decodeCsvBuffer(new Uint8Array(bytes))).toBe(text);
+  });
+
   it("falls back to ISO-8859-1 for real Latin-1 bytes", () => {
     const text = decodeCsvBuffer(fixture("iso-8859-1.csv"));
     expect(text).toContain("Empfänger");

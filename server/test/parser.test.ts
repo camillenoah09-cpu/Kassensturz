@@ -132,16 +132,20 @@ describe("parseBankCsv (assumed bank presets)", () => {
     expect(headerFound).toBe(false);
   });
 
-  it("optional columns missing in the file yield empty strings, not crashes", () => {
+  it("columns the preset does not map at all stay optional and yield empty strings", () => {
     const minimal: ImportPreset = {
       id: "min",
       label: "Minimal",
       delimiters: [";"],
       dateFormat: "DD.MM.YYYY",
-      columns: { bookingDate: "Datum", amount: "Betrag", purpose: "Zweck" },
+      columns: { bookingDate: "Datum", amount: "Betrag" },
     };
     const csv = "Datum;Betrag\n01.06.2026;-5,00\n";
-    const { transactions, errors } = parseBankCsv(new TextEncoder().encode(csv), minimal);
+    const { transactions, errors, partialHeader } = parseBankCsv(
+      new TextEncoder().encode(csv),
+      minimal
+    );
+    expect(partialHeader).toBeNull();
     expect(errors).toEqual([]);
     expect(transactions[0]).toEqual({
       bookingDate: "2026-06-01",
@@ -150,6 +154,46 @@ describe("parseBankCsv (assumed bank presets)", () => {
       counterparty: "",
       purpose: "",
     });
+  });
+
+  it("rejects a preset whose mapped column is missing from the header (partial match)", () => {
+    const minimal: ImportPreset = {
+      id: "min",
+      label: "Minimal",
+      delimiters: [";"],
+      dateFormat: "DD.MM.YYYY",
+      columns: { bookingDate: "Datum", amount: "Betrag", purpose: "Zweck" },
+    };
+    const csv = "Datum;Betrag\n01.06.2026;-5,00\n";
+    const result = parseBankCsv(new TextEncoder().encode(csv), minimal);
+    expect(result.headerFound).toBe(false);
+    expect(result.transactions).toEqual([]);
+    expect(result.partialHeader?.missingColumns).toEqual(["Zweck"]);
+    expect(result.partialHeader?.message).toContain('passt nur teilweise zum Preset "Minimal"');
+  });
+
+  it("suggests fully matching presets when the wrong preset partially matches (VR file, Sparkasse preset)", () => {
+    const sparkasse = getPreset("sparkasse-camt") as ImportPreset;
+    const result = parseBankCsv(fixture("vr-bank.csv"), sparkasse);
+    expect(result.headerFound).toBe(false);
+    expect(result.partialHeader?.missingColumns).toEqual(["Beguenstigter/Zahlungspflichtiger"]);
+    expect(result.partialHeader?.message).toContain("VR-Bank");
+  });
+
+  it("prefers the earliest header line across delimiter candidates", () => {
+    // tab is listed first, but the semicolon header appears earlier in the
+    // file — the smaller source line number must win, not candidate order
+    const preset: ImportPreset = {
+      id: "multi",
+      label: "Multi",
+      delimiters: ["\t", ";"],
+      dateFormat: "DD.MM.YYYY",
+      columns: { bookingDate: "Datum", amount: "Betrag" },
+    };
+    const csv = "Datum;Betrag\n01.06.2026;-5,00\nDatum\tBetrag\n02.06.2026\t-6,00\n";
+    const { headerFound, transactions } = parseBankCsv(new TextEncoder().encode(csv), preset);
+    expect(headerFound).toBe(true);
+    expect(transactions[0]).toMatchObject({ bookingDate: "2026-06-01", amountCents: -500 });
   });
 });
 
