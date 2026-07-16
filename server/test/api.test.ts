@@ -51,6 +51,12 @@ describe("accounts", () => {
     expect(bad.status).toBe(400);
     expect(await bad.json()).toHaveProperty("error");
   });
+
+  it("creates a credit account (type 'credit' since migration 003)", async () => {
+    const res = await app.request("/api/accounts", json({ name: "Kreditkarte", type: "credit" }));
+    expect(res.status).toBe(201);
+    expect(await res.json()).toMatchObject({ name: "Kreditkarte", type: "credit", iban: null });
+  });
 });
 
 describe("categories", () => {
@@ -59,6 +65,69 @@ describe("categories", () => {
     const categories = (await res.json()) as Array<{ name: string; kind: string }>;
     expect(categories).toHaveLength(9);
     expect(categories.find((c) => c.name === "Sparen/Depot")?.kind).toBe("transfer");
+  });
+
+  it("POST creates a category in the GET shape and trims the name", async () => {
+    const res = await app.request(
+      "/api/categories",
+      json({ name: "  Kreditkarte (Aufladung)  ", kind: "transfer" })
+    );
+    expect(res.status).toBe(201);
+    const created = (await res.json()) as Record<string, unknown>;
+    expect(created).toEqual({
+      id: expect.any(Number),
+      name: "Kreditkarte (Aufladung)",
+      parent_id: null,
+      kind: "transfer",
+    });
+
+    const list = (await (await app.request("/api/categories")).json()) as Array<{ name: string }>;
+    expect(list).toHaveLength(10);
+    expect(list.map((c) => c.name)).toContain("Kreditkarte (Aufladung)");
+  });
+
+  it("POST accepts an existing parentId and rejects unknown or non-integer ones", async () => {
+    const parent = db.prepare("SELECT id FROM categories WHERE name = 'Freizeit'").get() as {
+      id: number;
+    };
+    const ok = await app.request(
+      "/api/categories",
+      json({ name: "Kino", kind: "expense", parentId: parent.id })
+    );
+    expect(ok.status).toBe(201);
+    expect(await ok.json()).toMatchObject({ name: "Kino", parent_id: parent.id, kind: "expense" });
+
+    const unknown = await app.request(
+      "/api/categories",
+      json({ name: "X1", kind: "expense", parentId: 99999 })
+    );
+    expect(unknown.status).toBe(400);
+    const nonInt = await app.request(
+      "/api/categories",
+      json({ name: "X2", kind: "expense", parentId: "7" })
+    );
+    expect(nonInt.status).toBe(400);
+  });
+
+  it("POST rejects empty name and invalid kind with 400", async () => {
+    expect((await app.request("/api/categories", json({ name: "", kind: "expense" }))).status).toBe(400);
+    expect((await app.request("/api/categories", json({ name: "   ", kind: "expense" }))).status).toBe(400);
+    expect((await app.request("/api/categories", json({ kind: "expense" }))).status).toBe(400);
+    expect((await app.request("/api/categories", json({ name: "X", kind: "spending" }))).status).toBe(400);
+    expect((await app.request("/api/categories", json({ name: "X" }))).status).toBe(400);
+    expect(db.prepare("SELECT COUNT(*) AS n FROM categories").get()).toEqual({ n: 9 });
+  });
+
+  it("POST returns 409 for duplicate names (also against the seed, after trim)", async () => {
+    const first = await app.request("/api/categories", json({ name: "Urlaub", kind: "expense" }));
+    expect(first.status).toBe(201);
+    const dupe = await app.request("/api/categories", json({ name: "Urlaub", kind: "income" }));
+    expect(dupe.status).toBe(409);
+    expect(await dupe.json()).toEqual({ error: "Kategorie existiert bereits" });
+
+    const seedDupe = await app.request("/api/categories", json({ name: "  Abos ", kind: "expense" }));
+    expect(seedDupe.status).toBe(409);
+    expect(await seedDupe.json()).toEqual({ error: "Kategorie existiert bereits" });
   });
 });
 
@@ -179,6 +248,43 @@ describe("transactions", () => {
       body: JSON.stringify({ categoryId: 99999 }),
     });
     expect(badCat.status).toBe(400);
+  });
+
+  it("PATCH re-categorizes an already categorized transaction and null returns it to the queue", async () => {
+    await importFixture("negative-betraege.csv");
+    const [tx] = (await (await app.request("/api/transactions")).json()) as Array<{ id: number }>;
+    const catId = (name: string) =>
+      (db.prepare("SELECT id FROM categories WHERE name = ?").get(name) as { id: number }).id;
+    const patch = (categoryId: number | null) =>
+      app.request(`/api/transactions/${tx!.id}`, {
+        method: "PATCH",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ categoryId }),
+      });
+
+    // A -> B: switch a transaction that ALREADY has a category (not just null -> A)
+    await patch(catId("Freizeit"));
+    const res = await patch(catId("Lebensmittel"));
+    expect(res.status).toBe(200);
+    expect(await res.json()).toMatchObject({
+      category_id: catId("Lebensmittel"),
+      category_name: "Lebensmittel",
+    });
+
+    // B -> null: transaction shows up in the uncategorized queue again
+    const uncatBefore = (await (
+      await app.request("/api/transactions?uncategorized=true")
+    ).json()) as Array<{ id: number }>;
+    expect(uncatBefore.map((t) => t.id)).not.toContain(tx!.id);
+
+    const cleared = await patch(null);
+    expect(cleared.status).toBe(200);
+    expect(((await cleared.json()) as { category_id: number | null }).category_id).toBeNull();
+
+    const uncatAfter = (await (
+      await app.request("/api/transactions?uncategorized=true")
+    ).json()) as Array<{ id: number }>;
+    expect(uncatAfter.map((t) => t.id)).toContain(tx!.id);
   });
 });
 

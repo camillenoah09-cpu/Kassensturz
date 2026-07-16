@@ -10,7 +10,8 @@ Konventionen (nicht verhandelbar):
 ## Typen
 
 ```ts
-type AccountType = "giro" | "depot" | "cash";
+// 'credit' seit Migration 003 (Phase 2b). UI-Label-Empfehlung: „Kreditkarte".
+type AccountType = "giro" | "depot" | "cash" | "credit";
 type CategoryKind = "income" | "expense" | "transfer"; // transfer zählt weder als Einnahme noch Ausgabe!
 type RuleField = "counterparty" | "purpose" | "both";
 
@@ -80,9 +81,17 @@ Response `200`: `Account[]` (aufsteigend nach id; Seed enthält „Girokonto").
 ### POST /api/accounts
 Request: `{ name: string; type: AccountType; iban?: string }`
 Response `201`: `Account` — `400` bei leerem Namen oder ungültigem type.
+`type` akzeptiert seit Migration 003 auch `"credit"` (Kreditkarte als eigenes Konto, Phase 2b). UI-Label-Empfehlung für die Typ-Auswahl: „Kreditkarte".
 
 ### GET /api/categories
 Response `200`: `Category[]` (sortiert nach kind, dann Name; 9 Seed-Kategorien).
+
+### POST /api/categories
+Request: `{ name: string; kind: CategoryKind; parentId?: number | null }` — für Noahs eigene Kategorien, v. a. weitere transfer-Kategorien wie „Kreditkarte (Aufladung)".
+Response `201`: `Category` (gleiche Shape wie die GET /api/categories-Einträge; `name` wird getrimmt gespeichert).
+Fehlerfälle:
+- `400` bei leerem Namen (nach Trim), `kind` außerhalb `'income' | 'expense' | 'transfer'`, oder gesetzter `parentId`, die keine ganze Zahl ist bzw. nicht existiert.
+- `409` `{ error: "Kategorie existiert bereits" }` bei Namens-Duplikat (`categories.name` ist UNIQUE; Vergleich nach Trim, case-sensitiv wie die DB).
 
 ### GET /api/import/presets
 Response `200`: `ImportPresetInfo[]` — aktuell `sparkasse-camt`, `ing`, `generic`.

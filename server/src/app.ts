@@ -8,7 +8,8 @@ import { applyRulesToUncategorized, isRegexPattern } from "./rules/engine";
 import { MONTH_FILTER_SQL, MONTH_RE } from "./lib/months";
 import { createSummaryRoutes } from "./summary";
 
-const ACCOUNT_TYPES = new Set(["giro", "depot", "cash"]);
+const ACCOUNT_TYPES = new Set(["giro", "depot", "cash", "credit"]);
+const CATEGORY_KINDS = new Set(["income", "expense", "transfer"]);
 const RULE_FIELDS = new Set(["counterparty", "purpose", "both"]);
 const MAX_IMPORT_BYTES = 10 * 1024 * 1024; // 10 MB, documented in docs/api.md
 
@@ -51,7 +52,7 @@ export function createApp(db: Database): Hono {
     const iban = typeof body?.iban === "string" && body.iban.trim() !== "" ? body.iban.trim() : null;
     if (name === "") return c.json({ error: "name ist erforderlich" }, 400);
     if (!ACCOUNT_TYPES.has(type)) {
-      return c.json({ error: "type muss 'giro', 'depot' oder 'cash' sein" }, 400);
+      return c.json({ error: "type muss 'giro', 'depot', 'cash' oder 'credit' sein" }, 400);
     }
     const info = db
       .prepare("INSERT INTO accounts (name, type, iban) VALUES (?, ?, ?)")
@@ -69,6 +70,35 @@ export function createApp(db: Database): Hono {
       .prepare("SELECT id, name, parent_id, kind FROM categories ORDER BY kind, name")
       .all();
     return c.json(categories);
+  });
+
+  app.post("/api/categories", async (c) => {
+    const body = await c.req.json().catch(() => null);
+    const name = typeof body?.name === "string" ? body.name.trim() : "";
+    const kind = body?.kind;
+    const parentId = body?.parentId ?? null;
+    if (name === "") return c.json({ error: "name ist erforderlich" }, 400);
+    if (!CATEGORY_KINDS.has(kind)) {
+      return c.json({ error: "kind muss 'income', 'expense' oder 'transfer' sein" }, 400);
+    }
+    if (parentId !== null) {
+      if (!Number.isInteger(parentId)) {
+        return c.json({ error: "parentId muss eine Zahl oder null sein" }, 400);
+      }
+      const parent = db.prepare("SELECT id FROM categories WHERE id = ?").get(parentId);
+      if (!parent) return c.json({ error: `Kategorie ${parentId} existiert nicht` }, 400);
+    }
+    // categories.name is UNIQUE; better-sqlite3 is a single synchronous
+    // connection, so the pre-check cannot race with the INSERT
+    const existing = db.prepare("SELECT id FROM categories WHERE name = ?").get(name);
+    if (existing) return c.json({ error: "Kategorie existiert bereits" }, 409);
+    const info = db
+      .prepare("INSERT INTO categories (name, kind, parent_id) VALUES (?, ?, ?)")
+      .run(name, kind, parentId);
+    const category = db
+      .prepare("SELECT id, name, parent_id, kind FROM categories WHERE id = ?")
+      .get(info.lastInsertRowid);
+    return c.json(category, 201);
   });
 
   // --- import ---------------------------------------------------------------

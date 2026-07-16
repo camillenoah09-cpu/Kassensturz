@@ -1,4 +1,4 @@
-# Datenmodell — v0.3 (Phase-1-Tabellen umgesetzt in db/migrations/; Review-Fixes 2026-07-15)
+# Datenmodell — v0.4 (Phase-1-Tabellen umgesetzt in db/migrations/; Konto-Typ 'credit' via Migration 003, 2026-07-16)
 
 Gepflegt vom data-engineer. Änderungen zuerst hier, dann als Migration. Begründungen → decisions.md.
 
@@ -7,12 +7,14 @@ Konventionen: alle Beträge `INTEGER` in **Cent** (negativ = Ausgabe/Abfluss). A
 ## schema_migrations (Meta)
 Vom Migrations-Runner verwaltet (siehe decisions.md 2026-07-15): `filename TEXT PK`, `applied_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ','now'))`. Migrationen = nummerierte `.sql`-Dateien in `db/migrations/`, beim Serverstart idempotent angewendet.
 
+Table-Rebuild-Migrationen (SQLite kann CHECK/Spalten-Constraints nicht ändern) tragen die Marker-Zeile `-- runner:foreign_keys=off`: der Runner schaltet dafür `PRAGMA foreign_keys` **vor** der Migrations-Transaktion aus und verifiziert mit `PRAGMA foreign_key_check` **vor** dem Commit — jede Verletzung wirft und rollt zurück (decisions.md 2026-07-16).
+
 ## accounts
 | Spalte | Typ | Notiz |
 |---|---|---|
 | id | INTEGER PK | |
-| name | TEXT NOT NULL | „Girokonto", „FNZ Depot", „Bargeld" |
-| type | TEXT NOT NULL | CHECK: 'giro' / 'depot' / 'cash' |
+| name | TEXT NOT NULL | „Girokonto", „FNZ Depot", „Bargeld", „Kreditkarte" |
+| type | TEXT NOT NULL | CHECK: 'giro' / 'depot' / 'cash' / 'credit' — 'credit' seit Migration 003 (Table-Rebuild, Phase 2b) |
 | iban | TEXT NULL | |
 
 ## transactions
