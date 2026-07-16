@@ -57,6 +57,53 @@ export interface ImportSummary {
   uncategorized: number;
 }
 
+// --- Aggregation types (Phase 2, docs/api.md) ------------------------------
+// Sign convention: sums keep transaction signs. expense_cents is NEGATIVE;
+// the UI applies Math.abs for display. savings_rate is a ratio, not money.
+
+export interface MonthTotals {
+  month: string; // "YYYY-MM"
+  income_cents: number; // >= 0
+  expense_cents: number; // <= 0 (negative)
+  saldo_cents: number; // income_cents + expense_cents
+}
+
+export interface CategorySum {
+  categoryId: number | null; // null = uncategorized
+  name: string; // "Unkategorisiert" when categoryId is null
+  kind: CategoryKind | null; // null only for the uncategorized entry
+  sumCents: number; // signed
+  count: number;
+}
+
+export interface MonthSummary {
+  month: string;
+  income_cents: number;
+  expense_cents: number; // negative
+  transfer_cents: number; // separate, not part of saldo
+  uncategorized_cents: number; // separate, in none of the three sums
+  uncategorized_count: number;
+  saldo_cents: number;
+  savings_rate: number | null; // ratio; null when income <= 0
+  byCategory: CategorySum[]; // descending by |sumCents|
+}
+
+export interface CategorySeries {
+  categoryId: number;
+  name: string;
+  kind: CategoryKind;
+  months: Array<{ month: string; sumCents: number }>; // gapless from..to
+}
+
+export interface YearSummary {
+  year: string; // "YYYY"
+  months: MonthTotals[]; // exactly 12 entries (Jan–Dec)
+  income_cents: number;
+  expense_cents: number; // negative
+  saldo_cents: number;
+  savings_rate: number | null;
+}
+
 interface ApiError {
   error: string;
 }
@@ -139,4 +186,35 @@ export function postRule(input: {
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(input),
   });
+}
+
+// --- Aggregation endpoints (Phase 2) ----------------------------------------
+
+export function getMonthSummary(month: string): Promise<MonthSummary> {
+  const search = new URLSearchParams({ month });
+  return request<MonthSummary>(`/api/summary/month?${search.toString()}`);
+}
+
+export function getMonthsSummary(
+  from: string,
+  to: string,
+): Promise<MonthTotals[]> {
+  const search = new URLSearchParams({ from, to });
+  return request<MonthTotals[]>(`/api/summary/months?${search.toString()}`);
+}
+
+export function getCategorySeries(
+  from: string,
+  to: string,
+  kind: CategoryKind = "expense",
+): Promise<CategorySeries[]> {
+  const search = new URLSearchParams({ from, to, kind });
+  return request<CategorySeries[]>(
+    `/api/summary/categories?${search.toString()}`,
+  );
+}
+
+export function getYearSummary(year: string): Promise<YearSummary> {
+  const search = new URLSearchParams({ year });
+  return request<YearSummary>(`/api/summary/year?${search.toString()}`);
 }

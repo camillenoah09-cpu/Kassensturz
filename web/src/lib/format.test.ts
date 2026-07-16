@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { formatCents } from "./format";
+import { formatCents, formatCentsAxis, formatSavingsRate } from "./format";
 
 // Intl setzt vor das €-Zeichen je nach ICU-Version ein Narrow No-Break Space
 // (U+202F) oder No-Break Space (U+00A0). Für stabile Vergleiche normalisieren
@@ -32,5 +32,39 @@ describe("formatCents", () => {
     // Muster statt handgetippter Erwartung: "12,34" + Whitespace + "€",
     // wobei \s auch U+202F und U+00A0 abdeckt.
     expect(out).toMatch(/^12,34\s€$/);
+  });
+});
+
+describe("formatSavingsRate", () => {
+  it("rundet die Verhältniszahl auf ganze Prozent", () => {
+    expect(norm(formatSavingsRate(0.183))).toBe("18 %");
+    expect(norm(formatSavingsRate(0.5))).toBe("50 %");
+    expect(norm(formatSavingsRate(0.005))).toBe("1 %");
+  });
+
+  it("zeigt einen Gedankenstrich bei null (kein Einkommen)", () => {
+    expect(formatSavingsRate(null)).toBe("—");
+  });
+
+  it("kann negativ sein (Monat im Minus)", () => {
+    expect(norm(formatSavingsRate(-0.25))).toBe("-25 %");
+  });
+});
+
+describe("formatCentsAxis", () => {
+  it("zeigt Beträge unter 1000 € als volle Euro", () => {
+    expect(norm(formatCentsAxis(0))).toBe("0 €");
+    expect(norm(formatCentsAxis(50000))).toBe("500 €");
+  });
+
+  it("kürzt ab 1000 € auf 'T€' mit einer Nachkommastelle", () => {
+    expect(norm(formatCentsAxis(123456))).toBe("1,2 T€");
+    expect(norm(formatCentsAxis(100000))).toBe("1 T€");
+    expect(norm(formatCentsAxis(250000))).toBe("2,5 T€");
+  });
+
+  it("behält das Vorzeichen bei negativen Beträgen", () => {
+    expect(norm(formatCentsAxis(-250000))).toBe("-2,5 T€");
+    expect(norm(formatCentsAxis(-50000))).toBe("-500 €");
   });
 });

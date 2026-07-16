@@ -1,13 +1,16 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { getTransactions } from "./lib/api";
+import { DashboardView } from "./views/DashboardView";
 import { ImportView } from "./views/ImportView";
 import { TransactionsView } from "./views/TransactionsView";
 import { UncategorizedView } from "./views/UncategorizedView";
 
-type View = "import" | "transactions" | "uncategorized";
+type View = "dashboard" | "transactions" | "uncategorized" | "import";
 
 export function App() {
-  const [view, setView] = useState<View>("transactions");
+  // The dashboard answers "Wo steht der Monat?" and must be the first thing
+  // Noah sees — no click required (Phase-2 gate).
+  const [view, setView] = useState<View>("dashboard");
   const [uncatCount, setUncatCount] = useState<number | null>(null);
 
   // Badge count for the queue; refreshed after every data mutation.
@@ -36,10 +39,10 @@ export function App() {
         <nav className="nav">
           <button
             type="button"
-            className={view === "import" ? "active" : ""}
-            onClick={() => setView("import")}
+            className={view === "dashboard" ? "active" : ""}
+            onClick={() => setView("dashboard")}
           >
-            Import
+            Dashboard
           </button>
           <button
             type="button"
@@ -58,9 +61,19 @@ export function App() {
               <span className="badge">{uncatCount}</span>
             )}
           </button>
+          <button
+            type="button"
+            className={view === "import" ? "active" : ""}
+            onClick={() => setView("import")}
+          >
+            Import
+          </button>
         </nav>
       </header>
 
+      {view === "dashboard" && (
+        <DashboardView onGoToUncategorized={() => setView("uncategorized")} />
+      )}
       {view === "import" && <ImportView onDataChanged={refreshUncatCount} />}
       {view === "transactions" && <TransactionsView />}
       {view === "uncategorized" && (

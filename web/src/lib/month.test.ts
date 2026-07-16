@@ -1,5 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { monthLabel, shiftMonth } from "./month";
+import {
+  lastMonths,
+  monthLabel,
+  monthName,
+  monthShortLabel,
+  shiftMonth,
+} from "./month";
 
 describe("shiftMonth", () => {
   it("geht über die Jahresgrenze vorwärts (Dez → Jan)", () => {
@@ -44,5 +50,65 @@ describe("monthLabel", () => {
   it("wirft bei ungültigem Input", () => {
     expect(() => monthLabel("2026-13")).toThrow();
     expect(() => monthLabel("Juli 2026")).toThrow();
+  });
+});
+
+describe("monthName", () => {
+  it("liefert nur den deutschen Monatsnamen ohne Jahr", () => {
+    expect(monthName("2026-01")).toBe("Januar");
+    expect(monthName("2026-03")).toBe("März");
+    expect(monthName("2026-12")).toBe("Dezember");
+  });
+
+  it("wirft bei ungültigem Input", () => {
+    expect(() => monthName("2026-13")).toThrow();
+  });
+});
+
+describe("monthShortLabel", () => {
+  it("bildet 'YYYY-MM' auf deutsches Kürzel mit zweistelligem Jahr ab", () => {
+    expect(monthShortLabel("2026-07")).toBe("Jul 26");
+    expect(monthShortLabel("2025-03")).toBe("Mär 25");
+    expect(monthShortLabel("2025-12")).toBe("Dez 25");
+    expect(monthShortLabel("2026-01")).toBe("Jan 26");
+  });
+
+  it("wirft bei ungültigem Input", () => {
+    expect(() => monthShortLabel("2026-0")).toThrow();
+    expect(() => monthShortLabel("Juli")).toThrow();
+  });
+});
+
+describe("lastMonths", () => {
+  it("liefert die letzten n Monate aufsteigend, Ende inklusive", () => {
+    expect(lastMonths("2026-07", 6)).toEqual([
+      "2026-02",
+      "2026-03",
+      "2026-04",
+      "2026-05",
+      "2026-06",
+      "2026-07",
+    ]);
+  });
+
+  it("geht über die Jahresgrenze", () => {
+    expect(lastMonths("2026-02", 6)).toEqual([
+      "2025-09",
+      "2025-10",
+      "2025-11",
+      "2025-12",
+      "2026-01",
+      "2026-02",
+    ]);
+  });
+
+  it("liefert bei count 1 nur den Endmonat", () => {
+    expect(lastMonths("2026-07", 1)).toEqual(["2026-07"]);
+  });
+
+  it("wirft bei ungültigem Monat oder count < 1", () => {
+    expect(() => lastMonths("2026-13", 6)).toThrow();
+    expect(() => lastMonths("2026-07", 0)).toThrow();
+    expect(() => lastMonths("2026-07", 1.5)).toThrow();
   });
 });
