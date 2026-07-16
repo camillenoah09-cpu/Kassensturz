@@ -17,7 +17,8 @@ export function shiftMonth(ym: string, delta: number): string {
   const m = Number(mStr);
   const total = y * 12 + (m - 1) + delta;
   const ny = Math.floor(total / 12);
-  const nm = (total % 12) + 1;
+  // Euclidean modulo: defensive against negative totals (JS % keeps the sign).
+  const nm = (((total % 12) + 12) % 12) + 1;
   return `${String(ny).padStart(4, "0")}-${String(nm).padStart(2, "0")}`;
 }
 
@@ -47,7 +48,8 @@ export function monthLabel(ym: string): string {
 /** German month name only (no year), e.g. "Juli" — for year-table rows. */
 export function monthName(ym: string): string {
   assertMonth(ym);
-  return MONTH_NAMES[Number(ym.slice(5, 7)) - 1] ?? "";
+  // assertMonth guarantees the index is 0..11.
+  return MONTH_NAMES[Number(ym.slice(5, 7)) - 1]!;
 }
 
 // Static short names for chart axes — no Date objects, no locale lookups.

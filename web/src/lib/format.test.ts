@@ -15,6 +15,10 @@ describe("formatCents", () => {
     expect(norm(formatCents(0))).toBe("0,00 €");
   });
 
+  it("normalisiert negatives Null (negierte 0-Summe) zu 0,00 €", () => {
+    expect(norm(formatCents(-0))).toBe("0,00 €");
+  });
+
   it("formatiert negative Cent-Beträge", () => {
     expect(norm(formatCents(-4599))).toBe("-45,99 €");
   });

@@ -24,13 +24,13 @@ import {
   getMonthsSummary,
   getYearSummary,
 } from "../lib/api";
+import { buildBarRows, buildTrendRows } from "../lib/chartData";
 import { formatCents, formatCentsAxis, formatSavingsRate } from "../lib/format";
 import {
   currentMonth,
   lastMonths,
   monthLabel,
   monthName,
-  monthShortLabel,
   shiftMonth,
 } from "../lib/month";
 
@@ -44,6 +44,7 @@ interface MonthData {
   summary: MonthSummary;
   totals: MonthTotals[]; // last 6 months, ascending
   series: CategorySeries[]; // expense categories over the same range
+  range: string[]; // the same 6 months as "YYYY-MM", ascending
 }
 
 type LoadState<T> =
@@ -75,6 +76,11 @@ function tooltipCents(value: unknown): string {
   return formatCents(Number(value));
 }
 
+/** CSS class for coloring an amount by sign; zero stays neutral. */
+function amountClass(cents: number): string {
+  return cents < 0 ? "neg" : cents > 0 ? "pos" : "";
+}
+
 export function DashboardView({ onGoToUncategorized }: Props) {
   const [month, setMonth] = useState<string>(currentMonth());
   const [yearMode, setYearMode] = useState(false);
@@ -91,7 +97,9 @@ export function DashboardView({ onGoToUncategorized }: Props) {
     if (yearMode) return;
     let cancelled = false;
     setMonthState({ status: "loading" });
-    const from = shiftMonth(month, -(TREND_MONTHS - 1));
+    // Single source for the 6-month window; requests and charts share it.
+    const range = lastMonths(month, TREND_MONTHS);
+    const from = range[0]!; // lastMonths(count >= 1) is never empty
     (async () => {
       try {
         const [summary, totals, series] = await Promise.all([
@@ -100,7 +108,10 @@ export function DashboardView({ onGoToUncategorized }: Props) {
           getCategorySeries(from, month, "expense"),
         ]);
         if (!cancelled) {
-          setMonthState({ status: "ready", data: { summary, totals, series } });
+          setMonthState({
+            status: "ready",
+            data: { summary, totals, series, range },
+          });
         }
       } catch (err) {
         if (!cancelled) {
@@ -200,8 +211,7 @@ function MonthView({
     return <p className="state error">Fehler beim Laden: {state.message}</p>;
   }
 
-  const { summary, totals, series } = state.data;
-  const range = lastMonths(month, TREND_MONTHS);
+  const { summary, totals, series, range } = state.data;
 
   return (
     <>
@@ -239,23 +249,21 @@ function MonthHeader({
       <dl className="kpis">
         <div className="kpi">
           <dt>Einnahmen</dt>
-          <dd className={s.income_cents > 0 ? "pos" : ""}>
+          <dd className={amountClass(s.income_cents)}>
             {formatCents(s.income_cents)}
           </dd>
         </div>
         <div className="kpi">
           <dt>Ausgaben</dt>
-          <dd className={s.expense_cents < 0 ? "neg" : ""}>
-            {formatCents(Math.abs(s.expense_cents))}
+          {/* Contract: expense_cents <= 0. Negation shows the magnitude in
+              amount-red; unlike Math.abs it stays honest if that ever breaks. */}
+          <dd className={amountClass(s.expense_cents)}>
+            {formatCents(-s.expense_cents)}
           </dd>
         </div>
         <div className="kpi">
           <dt>Saldo</dt>
-          <dd
-            className={
-              s.saldo_cents < 0 ? "neg" : s.saldo_cents > 0 ? "pos" : ""
-            }
-          >
+          <dd className={amountClass(s.saldo_cents)}>
             {formatCents(s.saldo_cents)}
           </dd>
         </div>
@@ -324,11 +332,7 @@ function CategoryBars({ items }: { items: CategorySum[] }) {
                 className={`cat-amount ${
                   c.kind === "transfer" || c.kind === null
                     ? ""
-                    : c.sumCents < 0
-                      ? "neg"
-                      : c.sumCents > 0
-                        ? "pos"
-                        : ""
+                    : amountClass(c.sumCents)
                 }`}
               >
                 {formatCents(c.sumCents)}
@@ -352,11 +356,7 @@ function MonthsBarChart({ totals }: { totals: MonthTotals[] }) {
       <p className="state">Keine Buchungen im Zeitraum — kein Vergleich möglich.</p>
     );
   }
-  const rows = totals.map((t) => ({
-    label: monthShortLabel(t.month),
-    income: t.income_cents,
-    expense: Math.abs(t.expense_cents), // magnitude; color carries the meaning
-  }));
+  const rows = buildBarRows(totals);
   return (
     <div className="chart">
       <ResponsiveContainer width="100%" height={220}>
@@ -408,14 +408,7 @@ function CategoryTrendChart({
       </p>
     );
   }
-  // One row per month; series months are gapless and aligned to the range.
-  const rows = range.map((ym, i) => {
-    const row: Record<string, number | string> = { label: monthShortLabel(ym) };
-    for (const s of top) {
-      row[s.name] = Math.abs(s.months[i]?.sumCents ?? 0);
-    }
-    return row;
-  });
+  const rows = buildTrendRows(range, top);
   return (
     <div className="chart">
       <ResponsiveContainer width="100%" height={240}>
@@ -444,7 +437,10 @@ function CategoryTrendChart({
             <Line
               key={s.categoryId}
               type="monotone"
-              dataKey={s.name}
+              // Keyed by id, not name — a category named "label" (or any
+              // duplicate name) must not collide with the row's month label.
+              dataKey={String(s.categoryId)}
+              name={s.name}
               stroke={LINE_COLORS[i % LINE_COLORS.length]}
               strokeWidth={1.5}
               dot={false}
@@ -482,17 +478,13 @@ function YearView({ state }: { state: LoadState<YearSummary> }) {
         {y.months.map((m) => (
           <tr key={m.month}>
             <td className="year-month">{monthName(m.month)}</td>
-            <td className={`amount ${m.income_cents > 0 ? "pos" : ""}`}>
+            <td className={`amount ${amountClass(m.income_cents)}`}>
               {formatCents(m.income_cents)}
             </td>
-            <td className={`amount ${m.expense_cents < 0 ? "neg" : ""}`}>
-              {formatCents(Math.abs(m.expense_cents))}
+            <td className={`amount ${amountClass(m.expense_cents)}`}>
+              {formatCents(-m.expense_cents)}
             </td>
-            <td
-              className={`amount ${
-                m.saldo_cents < 0 ? "neg" : m.saldo_cents > 0 ? "pos" : ""
-              }`}
-            >
+            <td className={`amount ${amountClass(m.saldo_cents)}`}>
               {formatCents(m.saldo_cents)}
             </td>
           </tr>
@@ -501,17 +493,13 @@ function YearView({ state }: { state: LoadState<YearSummary> }) {
       <tfoot>
         <tr className="year-total">
           <td>Gesamt {y.year}</td>
-          <td className={`amount ${y.income_cents > 0 ? "pos" : ""}`}>
+          <td className={`amount ${amountClass(y.income_cents)}`}>
             {formatCents(y.income_cents)}
           </td>
-          <td className={`amount ${y.expense_cents < 0 ? "neg" : ""}`}>
-            {formatCents(Math.abs(y.expense_cents))}
+          <td className={`amount ${amountClass(y.expense_cents)}`}>
+            {formatCents(-y.expense_cents)}
           </td>
-          <td
-            className={`amount ${
-              y.saldo_cents < 0 ? "neg" : y.saldo_cents > 0 ? "pos" : ""
-            }`}
-          >
+          <td className={`amount ${amountClass(y.saldo_cents)}`}>
             {formatCents(y.saldo_cents)}
           </td>
         </tr>

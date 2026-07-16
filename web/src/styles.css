@@ -441,6 +441,12 @@ button.warn-link:hover {
   gap: 24px 32px;
 }
 
+.dash-grid > div {
+  /* Grid items default to min-width auto; without this the Recharts SVG
+     dictates the min-content width and the layout overflows when shrinking. */
+  min-width: 0;
+}
+
 .dash-wide {
   grid-column: 1 / -1;
 }

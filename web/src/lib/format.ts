@@ -7,7 +7,9 @@ const EUR = new Intl.NumberFormat("de-DE", {
 });
 
 export function formatCents(cents: number): string {
-  return EUR.format(cents / 100);
+  // `+ 0` folds negative zero (e.g. a negated zero expense sum) into plain 0 —
+  // otherwise Intl would render "-0,00 €" for empty months.
+  return EUR.format((cents + 0) / 100);
 }
 
 // Savings rate is a ratio (0.183…), not money. Display-only rounding to whole
