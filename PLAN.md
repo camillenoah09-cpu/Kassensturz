@@ -20,11 +20,13 @@ Ja → Phase 2. Nein → Import/Regeln schärfen, nichts Neues anfangen.
 
 ## Phase 2 — Monatsansicht & Dashboard
 
-- [ ] Monats-View: Einnahmen, Ausgaben, Saldo, Sparquote, Kategorien-Breakdown
-- [ ] Monatsvergleich (Balken) und Kategorie-Trends (Linien) mit Recharts
-- [ ] Monat-Navigation + Jahresübersicht
+- [x] Monats-View: Einnahmen, Ausgaben, Saldo, Sparquote, Kategorien-Breakdown
+- [x] Monatsvergleich (Balken) und Kategorie-Trends (Linien) mit Recharts
+- [x] Monat-Navigation + Jahresübersicht
 
 **Gate:** Ein Blick beantwortet „Wo steht der Monat, und was frisst das Geld?" — ohne einen einzigen Klick.
+
+**Stand 2026-07-16:** Alles gebaut (Dashboard ist Default-View), reviewt (Findings gefixt, u. a. Erstattungs-Monate im Trend korrekt unter null statt als Phantom-Ausgabe), QA grün (153 Tests inkl. adversarialer Summen-Nachrechnung; Lese-Smoke gegen echte DB: 20/20 Invarianten). Browser-verifiziert gegen echte Juni-Daten: Saldo und Sparquote handnachgerechnet korrekt, Transfers außen vor, Unkategorisiert-Warnung verlinkt zur Queue. **Gate wartet auf Noah** (Ein-Blick-Test + Zahlen-Gegenprobe gegen Bank-App).
 
 ## Phase 3 — Sparziele
 
