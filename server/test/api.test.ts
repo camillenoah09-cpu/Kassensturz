@@ -135,8 +135,32 @@ describe("import", () => {
   it("lists presets", async () => {
     const res = await app.request("/api/import/presets");
     const presets = (await res.json()) as Array<{ id: string; label: string }>;
-    expect(presets.map((p) => p.id)).toEqual(["sparkasse-camt", "ing", "generic"]);
+    expect(presets.map((p) => p.id)).toEqual(["sparkasse-camt", "ing", "vr-bank", "generic"]);
     expect(presets[0]).toHaveProperty("label");
+  });
+
+  it("imports a VR-Bank credit-card export idempotently (incl. empty purpose row)", async () => {
+    const res = await app.request("/api/accounts", json({ name: "Kreditkarte", type: "credit" }));
+    const account = (await res.json()) as { id: number };
+
+    const first = (await (
+      await importFixture("vr-bank.csv", "vr-bank", String(account.id))
+    ).json()) as Record<string, unknown>;
+    expect(first).toMatchObject({ imported: 4, duplicates: 0 });
+    expect(first.errors).toEqual([]);
+
+    const second = (await (
+      await importFixture("vr-bank.csv", "vr-bank", String(account.id))
+    ).json()) as Record<string, unknown>;
+    expect(second).toMatchObject({ imported: 0, duplicates: 4 });
+
+    const txs = (await (
+      await app.request("/api/transactions?month=2026-07")
+    ).json()) as Array<{ amount_cents: number; purpose: string | null }>;
+    expect(txs).toHaveLength(4);
+    expect(txs.map((t) => t.amount_cents).sort((a, b) => a - b)).toEqual([
+      -104999, -2390, -350, 50000,
+    ]);
   });
 
   it("imports in-file duplicates as real bookings and is idempotent on re-import", async () => {

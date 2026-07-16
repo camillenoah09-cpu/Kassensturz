@@ -33,7 +33,10 @@ export interface ParseResult {
  * - Encoding detection (BOM / UTF-8 / ISO-8859-1) happens here.
  * - The header row is located by scanning for a row that contains the
  *   preset's bookingDate and amount header names. Everything above it
- *   (bank preamble, blank lines) is skipped.
+ *   (bank preamble, blank lines) is skipped. The preset's delimiter
+ *   candidates are tried in order; the first one whose tokenization
+ *   contains the header row wins (covers semicolon exports as well as
+ *   tab-separated Excel copies of the same format).
  * - Optional columns (valueDate, counterparty, purpose) are resolved by
  *   header name if present, otherwise empty.
  * - Broken rows (wrong column count, unparseable date/amount) never crash
@@ -41,15 +44,27 @@ export interface ParseResult {
  */
 export function parseBankCsv(buffer: Uint8Array, preset: ImportPreset): ParseResult {
   const text = decodeCsvBuffer(buffer);
-  const rows = parseCsvRows(text, preset.delimiter);
   const errors: ParseRowError[] = [];
   const transactions: ParsedTransaction[] = [];
 
+  // Try each delimiter candidate: the first tokenization that contains the
+  // header row wins. A wrong delimiter turns the header line into one big
+  // cell that never equals a column name, so it cannot false-positive.
   const requiredHeaders = [preset.columns.bookingDate, preset.columns.amount];
-  const headerRowIndex = rows.findIndex((row) =>
-    requiredHeaders.every((name) => row.cells.some((cell) => cell.trim() === name))
-  );
-  if (headerRowIndex === -1) {
+  let rows: ReturnType<typeof parseCsvRows> | null = null;
+  let headerRowIndex = -1;
+  for (const delimiter of preset.delimiters) {
+    const candidate = parseCsvRows(text, delimiter);
+    const idx = candidate.findIndex((row) =>
+      requiredHeaders.every((name) => row.cells.some((cell) => cell.trim() === name))
+    );
+    if (idx !== -1) {
+      rows = candidate;
+      headerRowIndex = idx;
+      break;
+    }
+  }
+  if (rows === null) {
     return {
       headerFound: false,
       transactions,

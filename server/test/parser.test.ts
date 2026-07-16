@@ -119,11 +119,24 @@ describe("parseBankCsv (assumed bank presets)", () => {
     });
   });
 
+  it("does not false-positive on a delimiter candidate that doesn't match", () => {
+    // semicolon file, but a preset that only knows tab -> header not found
+    const tabOnly: ImportPreset = {
+      id: "tab-only",
+      label: "Tab only",
+      delimiters: ["\t"],
+      dateFormat: "DD.MM.YYYY",
+      columns: { bookingDate: "Buchungstag", amount: "Betrag" },
+    };
+    const { headerFound } = parseBankCsv(fixture("vr-bank.csv"), tabOnly);
+    expect(headerFound).toBe(false);
+  });
+
   it("optional columns missing in the file yield empty strings, not crashes", () => {
     const minimal: ImportPreset = {
       id: "min",
       label: "Minimal",
-      delimiter: ";",
+      delimiters: [";"],
       dateFormat: "DD.MM.YYYY",
       columns: { bookingDate: "Datum", amount: "Betrag", purpose: "Zweck" },
     };
@@ -137,5 +150,52 @@ describe("parseBankCsv (assumed bank presets)", () => {
       counterparty: "",
       purpose: "",
     });
+  });
+});
+
+describe("parseBankCsv (VR-Bank preset — verified against Noah's real header)", () => {
+  const vrBank = getPreset("vr-bank") as ImportPreset;
+
+  it("finds the 18-column header and maps the five relevant columns (ISO-8859-1, semicolons)", () => {
+    const { headerFound, transactions, errors } = parseBankCsv(fixture("vr-bank.csv"), vrBank);
+    expect(headerFound).toBe(true);
+    expect(errors).toEqual([]);
+    expect(transactions).toHaveLength(4);
+    // Gutschrift / credit-card top-up: positive amount
+    expect(transactions[0]).toEqual({
+      bookingDate: "2026-07-01",
+      valueDate: "2026-07-01",
+      amountCents: 50000,
+      counterparty: "Noah Prevost",
+      purpose: "Aufladung Kreditkarte Juli",
+    });
+    // Lastschrift with EMPTY Verwendungszweck but filled name (umlauts intact)
+    expect(transactions[1]).toEqual({
+      bookingDate: "2026-07-02",
+      valueDate: "2026-07-03",
+      amountCents: -2390,
+      counterparty: "Café Übersee GmbH",
+      purpose: "",
+    });
+    // thousands separator
+    expect(transactions[2]?.amountCents).toBe(-104999);
+    expect(transactions[2]?.purpose).toBe("Rechnung 4711 Küchenzeile");
+    expect(transactions[3]?.counterparty).toBe("Bäckerei Grün");
+  });
+
+  it("parses the tab-separated Excel-copy variant to identical transactions", () => {
+    const semicolon = parseBankCsv(fixture("vr-bank.csv"), vrBank);
+    const tab = parseBankCsv(fixture("vr-bank-tab.csv"), vrBank);
+    expect(tab.headerFound).toBe(true);
+    expect(tab.errors).toEqual([]);
+    expect(tab.transactions).toEqual(semicolon.transactions);
+  });
+
+  it("ignores the unmapped columns (IBANs, Saldo nach Buchung, Glaeubiger ID, ...)", () => {
+    const { transactions } = parseBankCsv(fixture("vr-bank.csv"), vrBank);
+    const flat = JSON.stringify(transactions);
+    expect(flat).not.toContain("DE89370400440532013000"); // account IBAN
+    expect(flat).not.toContain("1.276,49"); // Saldo nach Buchung
+    expect(flat).not.toContain("DE98ZZZ"); // Glaeubiger ID
   });
 });

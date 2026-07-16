@@ -94,8 +94,9 @@ Fehlerfälle:
 - `409` `{ error: "Kategorie existiert bereits" }` bei Namens-Duplikat (`categories.name` ist UNIQUE; Vergleich nach Trim, case-sensitiv wie die DB).
 
 ### GET /api/import/presets
-Response `200`: `ImportPresetInfo[]` — aktuell `sparkasse-camt`, `ing`, `generic`.
-**Achtung:** die Bank-Presets sind Annahmen ohne echtes Beispiel-CSV (siehe decisions.md). Bei einem `400` „Kopfzeile nicht gefunden": anderes Preset probieren bzw. anonymisierten Export an den data-engineer geben.
+Response `200`: `ImportPresetInfo[]` — aktuell `sparkasse-camt`, `ing`, `vr-bank`, `generic`.
+`vr-bank` („VR-Bank / Volksbank (Umsatz-Export)") ist gegen die **echte Kopfzeile** von Noahs Kreditkarten-Export verifiziert (2026-07-16) und akzeptiert Semikolon- **und** Tab-getrennte Dateien (Tab = Copy aus Excel; der Header-Scan wählt automatisch den passenden Delimiter-Kandidaten).
+**Achtung:** die Presets `sparkasse-camt` und `ing` bleiben Annahmen ohne echtes Beispiel-CSV (siehe decisions.md). Bei einem `400` „Kopfzeile nicht gefunden": anderes Preset probieren bzw. anonymisierten Export an den data-engineer geben.
 
 ### POST /api/import
 Request: `multipart/form-data` mit Feldern:
