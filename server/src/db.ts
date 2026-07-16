@@ -10,6 +10,18 @@ export const MIGRATIONS_DIR = path.join(ROOT_DIR, "db", "migrations");
 export const DEFAULT_DB_PATH = path.join(ROOT_DIR, "data", "kassensturz.db");
 
 /**
+ * DB path for the server process: the KASSENSTURZ_DB env var (if set and
+ * non-empty) overrides the default data/kassensturz.db. Purpose: browser
+ * verification and E2E QA against a throwaway database without touching
+ * Noah's real data. openDb() creates the parent directory as usual.
+ */
+export function resolveDbPath(env: NodeJS.ProcessEnv = process.env): string {
+  const override = env.KASSENSTURZ_DB;
+  if (override !== undefined && override.trim() !== "") return override;
+  return DEFAULT_DB_PATH;
+}
+
+/**
  * Open a SQLite database. Creates the data/ directory for file databases.
  * Tests pass ":memory:". Foreign keys are always ON.
  */
@@ -31,7 +43,23 @@ export function openDb(dbPath: string = DEFAULT_DB_PATH): Database.Database {
  * the migration's transaction and hard-verifies with PRAGMA foreign_key_check
  * BEFORE the commit — a violation throws and rolls the rebuild back.
  */
-const FK_OFF_MARKER = /^--\s*runner:foreign_keys\s*=\s*off\s*$/im;
+const FK_OFF_MARKER = /^--\s*runner:foreign_keys\s*=\s*off\s*$/i;
+
+/**
+ * The marker only counts in the LEADING comment block: lines before the first
+ * line that is neither blank nor a "--" comment. A file-wide scan would also
+ * match the marker text inside SQL string literals (e.g. seed data quoting
+ * the marker) and silently run such a migration with foreign keys off.
+ */
+function hasFkOffMarker(sql: string): boolean {
+  for (const rawLine of sql.split(/\r?\n/)) {
+    const line = rawLine.trim();
+    if (line === "") continue;
+    if (!line.startsWith("--")) return false; // first real statement -> stop scanning
+    if (FK_OFF_MARKER.test(line)) return true;
+  }
+  return false;
+}
 
 interface FkViolation {
   table: string;
@@ -45,10 +73,10 @@ interface FkViolation {
  * Tracked in schema_migrations; each migration runs inside a transaction.
  * Idempotent: already-applied files are skipped.
  *
- * Migrations containing the `-- runner:foreign_keys=off` marker run with
- * foreign keys disabled (table rebuilds need to DROP a referenced table);
- * they are verified with PRAGMA foreign_key_check before commit, and
- * foreign_keys is restored afterwards either way.
+ * Migrations with the `-- runner:foreign_keys=off` marker in their LEADING
+ * comment block run with foreign keys disabled (table rebuilds need to DROP
+ * a referenced table); they are verified with PRAGMA foreign_key_check before
+ * commit, and foreign_keys is restored afterwards either way.
  */
 export function migrate(db: Database.Database, migrationsDir: string = MIGRATIONS_DIR): string[] {
   db.exec(
@@ -70,7 +98,7 @@ export function migrate(db: Database.Database, migrationsDir: string = MIGRATION
   for (const file of files) {
     if (done.has(file)) continue;
     const sql = readFileSync(path.join(migrationsDir, file), "utf8");
-    const fkOff = FK_OFF_MARKER.test(sql);
+    const fkOff = hasFkOffMarker(sql);
     if (fkOff) {
       if (db.inTransaction) {
         // the pragma would be a silent no-op and the rebuild would fail mid-way

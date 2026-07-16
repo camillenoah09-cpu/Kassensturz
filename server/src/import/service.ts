@@ -16,6 +16,16 @@ export interface ImportSummary {
 export class HeaderNotFoundError extends Error {}
 
 /**
+ * Thrown when the header row was located but only PART of the preset's mapped
+ * columns exist in it (wrong preset for a superficially similar format).
+ * Importing anyway would fill counterparty/purpose with "" everywhere: rules
+ * would never match and the dedup hash would be computed over empty fields.
+ * The caller maps this to HTTP 400; the message names the missing column(s)
+ * and any preset whose mapping fully matches the header.
+ */
+export class PresetMismatchError extends Error {}
+
+/**
  * Parse a CSV buffer and insert the rows for one account.
  *
  * Dedup (spec in docs/schema.md): ON CONFLICT(account_id, import_hash) DO NOTHING
@@ -31,7 +41,13 @@ export function importCsv(
   db: Database,
   args: { buffer: Uint8Array; preset: ImportPreset; accountId: number; sourceFile: string }
 ): ImportSummary {
-  const { headerFound, transactions, errors } = parseBankCsv(args.buffer, args.preset);
+  const { headerFound, partialHeader, transactions, errors } = parseBankCsv(
+    args.buffer,
+    args.preset
+  );
+  if (partialHeader !== null) {
+    throw new PresetMismatchError(partialHeader.message);
+  }
   if (!headerFound) {
     throw new HeaderNotFoundError(
       "Kopfzeile nicht gefunden – passt das gewählte Bank-Preset zur Datei?"

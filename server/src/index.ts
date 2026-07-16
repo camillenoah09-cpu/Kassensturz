@@ -1,10 +1,11 @@
 import { serve } from "@hono/node-server";
 import { createApp } from "./app";
-import { DEFAULT_DB_PATH, migrate, openDb } from "./db";
+import { migrate, openDb, resolveDbPath } from "./db";
 
 const PORT = 3178;
 
-const db = openDb(DEFAULT_DB_PATH);
+// KASSENSTURZ_DB env var overrides data/kassensturz.db (throwaway DB for QA)
+const db = openDb(resolveDbPath());
 const applied = migrate(db);
 if (applied.length > 0) {
   console.log(`Migrations applied: ${applied.join(", ")}`);

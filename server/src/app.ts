@@ -3,7 +3,7 @@ import { bodyLimit } from "hono/body-limit";
 import { cors } from "hono/cors";
 import type { Database } from "better-sqlite3";
 import { PRESETS, getPreset } from "./import/presets";
-import { HeaderNotFoundError, importCsv } from "./import/service";
+import { HeaderNotFoundError, PresetMismatchError, importCsv } from "./import/service";
 import { applyRulesToUncategorized, isRegexPattern } from "./rules/engine";
 import { MONTH_FILTER_SQL, MONTH_RE } from "./lib/months";
 import { createSummaryRoutes } from "./summary";
@@ -134,8 +134,11 @@ export function createApp(db: Database): Hono {
         const summary = importCsv(db, { buffer, preset, accountId, sourceFile: file.name });
         return c.json(summary);
       } catch (err) {
-        // wrong preset / unknown format -> client error, not a silent empty import
-        if (err instanceof HeaderNotFoundError) return c.json({ error: err.message }, 400);
+        // wrong preset / unknown format -> client error, not a silent empty
+        // import (PresetMismatchError = header found but only partially matching)
+        if (err instanceof HeaderNotFoundError || err instanceof PresetMismatchError) {
+          return c.json({ error: err.message }, 400);
+        }
         throw err;
       }
     }
