@@ -1,6 +1,6 @@
 # PLAN — Kassensturz
 
-**Aktuelle Phase: 2**
+**Aktuelle Phase: 3**
 
 ## Phase 1 — Datenkern (das Fundament)
 
@@ -39,7 +39,7 @@ Kontext: Noahs „Sparen/Depot"-Umbuchungen gehen real auf seine Kreditkarte (On
 
 **Gate:** Noah legt sein Kreditkarten-Konto + eine eigene transfer-Kategorie an, kategorisiert die bestehenden KK-Aufladungen um und importiert einen echten KK-Auszug. Danach: Giro→KK-Umbuchung bleibt neutral, KK-Ausgaben erscheinen als Ausgaben im Dashboard-Gesamtbild.
 
-**Stand 2026-07-16:** Gebaut, reviewt (alle Findings gefixt), QA grün (195 Tests gesamt, inkl. E2E-Gate-Szenario). Kompletter Flow browser-verifiziert gegen Wegwerf-DB (KASSENSTURZ_DB): Konto-Anlage, Kategorie-Anlage, Umkategorisieren, VR-Import (4/4, falsches Preset → klare Fehlermeldung mit Vorschlag), Dashboard zeigt Aufladung neutral. Echte DB unangetastet (56 Buchungen, verifiziert). **Gate wartet auf Noah** (echter KK-Export).
+**Stand 2026-07-16:** Gebaut, reviewt (alle Findings gefixt), QA grün (195 Tests gesamt, inkl. E2E-Gate-Szenario). Kompletter Flow browser-verifiziert gegen Wegwerf-DB (KASSENSTURZ_DB). **Gate von Noah bestätigt am 2026-07-16** (echter Kreditkarten-Export importiert).
 
 ## Phase 3 — Sparziele
 
