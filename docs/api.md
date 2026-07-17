@@ -1,4 +1,4 @@
-# HTTP-API — Vertrag für den ui-builder (Phase 1 + 2)
+# HTTP-API — Vertrag für den ui-builder (Phase 1 + 2 + 3)
 
 Base-URL: `http://localhost:3178` (fest, Server bindet auf localhost). Alle Endpoints unter `/api`, alle Bodies/Responses JSON (außer Import-Upload: multipart). CORS ist für `http://localhost:5173` (Vite-Dev-Server) freigeschaltet.
 
@@ -210,3 +210,104 @@ Unkategorisierte Buchungen tauchen hier **nicht** auf (sie haben keine `kind`) �
 ### GET /api/summary/year?year=YYYY&accountId?
 Jahresübersicht. Response `200`: `YearSummary` — `months` hat immer genau 12 Einträge, Totale und `savings_rate` über das ganze Jahr.
 `400` bei fehlendem/ungültigem `year` (Format `YYYY`).
+
+## Sparziele (Phase 3)
+
+Grundregeln:
+- **Der Server rechnet, die UI zeigt an.** `required_monthly_cents`, `months_remaining`, `progress` usw. kommen fertig aus `GET /api/goals` (Rechenkern: `server/src/lib/goals-math.ts`) — **nicht nachrechnen**. Einzige Ausnahme: das Was-wäre-wenn unten (Slider), dessen Formeln hier wörtlich stehen, damit beide Seiten identisch rechnen.
+- **`currentMonth=YYYY-MM` ist bei `GET /api/goals` Pflicht** (`400` wenn er fehlt oder das Format nicht stimmt). Der Server hat keine zeitzonensichere „heute"-Quelle — die UI kennt ihren Monat, der Server nicht (decisions.md 2026-07-16). Alle Restmonats-Felder beziehen sich auf diesen Wert.
+- **Monats-, nicht Tages-Granularität:** vom `target_date` zählt nur der Monat (`YYYY-MM`). Ein Ziel ist erst überfällig, wenn sein Zielmonat **echt vor** `currentMonth` liegt.
+- Schreib-Endpoints geben die **rohe Zeile** zurück (ohne berechnete Felder) — die hängen an `currentMonth`, den ein POST/PATCH nicht kennt. Nach dem Schreiben `GET /api/goals?currentMonth=…` neu laden.
+
+```ts
+interface Allocation {
+  id: number;
+  month: string;        // "YYYY-MM"
+  amount_cents: number; // Integer > 0 (0 existiert nicht: 0 löscht die Zuweisung)
+}
+
+// rohe Zeile — Rückgabe von POST und PATCH
+interface Goal {
+  id: number;
+  name: string;
+  target_cents: number;      // Integer > 0
+  target_date: string | null; // "YYYY-MM-DD", null = kein Termin
+  created_at: string;         // ISO-8601 UTC
+}
+
+// berechnete Sicht — Rückgabe von GET /api/goals
+interface GoalView extends Goal {
+  saved_cents: number;      // SUM(allocations.amount_cents), 0 wenn keine
+  remaining_cents: number;  // max(0, target_cents - saved_cents) — NIE negativ
+  months_remaining: number | null;  // null wenn target_date null; sonst
+                                    // monthsBetween(currentMonth, Zielmonat),
+                                    // NEGATIV bei überschrittenem Zielmonat
+  required_monthly_cents: number | null; // null wenn target_date null ODER
+                                         // months_remaining <= 0; 0 wenn erreicht
+  overdue: boolean;         // Zielmonat echt vor currentMonth UND remaining > 0
+  progress: number;         // Verhältniszahl saved/target, kein Geld. Kann > 1
+                            // sein (übersparte Ziele) — Balken clampt die UI
+  allocations: Allocation[]; // absteigend nach month
+}
+```
+
+**Vorzeichen-Ausnahme, bewusst:** anders als bei `/api/summary/*` (wo Ausgaben negativ sind) sind `target_cents`, `saved_cents`, `remaining_cents` und `required_monthly_cents` **positive** Beträge. Ein Sparziel ist keine Buchung — „1.200 € Ziel" ist ein Betrag, keine Bewegung.
+
+### GET /api/goals?currentMonth=YYYY-MM
+Response `200`: `GoalView[]` (aufsteigend nach id). Keine Ziele → `[]`.
+`400` bei fehlendem/ungültigem `currentMonth`.
+
+### POST /api/goals
+Request: `{ name: string; targetCents: number; targetDate?: string | null }`
+Response `201`: `Goal` (`name` getrimmt).
+`400` bei: leerem Namen, `targetCents` nicht ganzzahlig oder `<= 0`, `targetDate` kein ISO `YYYY-MM-DD` bzw. kalendarisch unmöglich (`2027-02-31`, `2027-02-29` → 400; `2028-02-29` ist ok).
+
+### PATCH /api/goals/:id
+Request: `{ name?: string; targetCents?: number; targetDate?: string | null }` — Teilupdate, nur übergebene Felder ändern sich. `targetDate: null` **löscht** das Zieldatum (Feld weglassen = unverändert).
+Response `200`: aktualisiertes `Goal`. `404` unbekanntes Ziel, `400` bei denselben Regeln wie POST oder wenn kein einziges Feld übergeben wurde.
+
+### DELETE /api/goals/:id
+Response `200`: `{ deleted: true }` — löscht das Ziel **samt aller Zuweisungen** (ON DELETE CASCADE). `404` unbekanntes Ziel.
+
+### PUT /api/goals/:id/allocations/:month
+Request: `{ amountCents: number }` — Upsert: pro Ziel und Monat existiert genau eine Zuweisung, ein zweites PUT **überschreibt** (idempotent, keine Zweitzeile).
+Response `200`: `{ allocation: Allocation | null }`.
+- **`amountCents: 0` löscht die Zuweisung** und liefert `{ allocation: null }` (auch wenn keine existierte — kein Fehler). „Keine Zuweisung" hat genau eine Darstellung: keine Zeile.
+- `400` bei negativem oder nicht ganzzahligem `amountCents`, `400` bei `month` ≠ `YYYY-MM`, `404` unbekanntes Ziel.
+
+### DELETE /api/goals/:id/allocations/:month
+Response `200`: `{ deleted: true }`. `404` wenn es für den Monat keine Zuweisung gibt, `400` bei `month` ≠ `YYYY-MM`.
+(Äquivalent zu `PUT` mit `amountCents: 0`, aber mit `404` statt No-op — nimm PUT für „Feld geleert", DELETE für einen expliziten Lösch-Button.)
+
+### Formeln — Was-wäre-wenn (die einzige Rechnung, die clientseitig laufen darf)
+
+Der Slider „Rate ändern → neues Zieldatum live" darf nicht pro Pixel einen Request feuern. Deshalb hier die Formeln aus `server/src/lib/goals-math.ts` wörtlich — **identisch implementieren, sonst springt die Anzeige beim nächsten Reload**:
+
+```ts
+// Monate von fromMonth (EXKLUSIV) bis toMonth (INKLUSIV): "2026-07" -> "2026-12" = 5.
+// Reine Integer-Mathematik auf dem Monatsindex, keine Date-Objekte:
+monthIndex(ym) = Number(ym.slice(0,4)) * 12 + (Number(ym.slice(5,7)) - 1)
+monthsBetween(from, to) = monthIndex(to) - monthIndex(from)   // negativ = überfällig
+
+// Nötige Monatsrate (Server-Feld required_monthly_cents):
+requiredMonthlyCents(target, saved, months) =
+  months <= 0        -> null                 // Vorrang vor dem erreichten Fall!
+  target - saved <= 0 -> 0
+  sonst              -> Math.floor(((target - saved) + months - 1) / months)   // ceil
+
+// Monate bis zum Ziel bei gewählter Rate (der Slider-Fall):
+monthsNeeded(target, saved, monthly) =
+  target - saved <= 0 -> 0                   // Vorrang vor rate <= 0!
+  monthly <= 0        -> null                // erreicht das Ziel nie -> UI zeigt "—"
+  sonst               -> Math.floor(((target - saved) + monthly - 1) / monthly) // ceil
+
+// Voraussichtlicher Zielmonat:
+projectedTargetMonth(currentMonth, monthsNeeded) =
+  monthsNeeded === null ? null : shiftMonth(currentMonth, monthsNeeded)
+```
+
+Wichtig dabei:
+- **`ceil` niemals als `Math.ceil(a / b)`** auf einem Float-Quotienten, sondern als `Math.floor((a + b - 1) / b)` auf Integern. Sonst fehlt am Ende ein Cent (`ceil(100/3)` muss `34` sein, nicht `33`).
+- **Rundung immer auf**, nie ab: eine abgeschnittene Rate verfehlt das Ziel um bis zu (Monate − 1) Cent.
+- `monthsBetween` und `projectedTargetMonth` sind invers: die vom Server gelieferte Rate ergibt im Slider wieder exakt den Zielmonat.
+- Alles bleibt Integer-Cent; `/ 100` passiert erst im `Intl.NumberFormat`.

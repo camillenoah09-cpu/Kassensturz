@@ -16,6 +16,30 @@ function isLeapYear(year: number): boolean {
   return (year % 4 === 0 && year % 100 !== 0) || year % 400 === 0;
 }
 
+/** ISO-8601 calendar date, format only — the calendar check is separate. */
+const ISO_DATE_RE = /^(\d{4})-(\d{2})-(\d{2})$/;
+
+/**
+ * True if `s` is an ISO-8601 date "YYYY-MM-DD" that actually exists in the
+ * calendar. Format check plus real day bounds: "2026-02-31" and "2027-02-29"
+ * are rejected, "2028-02-29" is not (leap year).
+ *
+ * Pure string/integer work, no Date objects — `new Date("2026-02-31")` would
+ * silently roll over to March 3rd, which is exactly the kind of quiet lie the
+ * date rules exist to prevent. Used by the goals API to validate target_date.
+ */
+export function isValidIsoDate(s: string): boolean {
+  const m = ISO_DATE_RE.exec(s);
+  if (!m) return false;
+  const year = Number(m[1]);
+  const month = Number(m[2]);
+  const day = Number(m[3]);
+  if (month < 1 || month > 12 || day < 1) return false;
+  const maxDay =
+    month === 2 && isLeapYear(year) ? 29 : (DAYS_IN_MONTH[month - 1] as number);
+  return day <= maxDay;
+}
+
 export function parseGermanDate(raw: string): string {
   const s = raw.trim();
   const m = DATE_RE.exec(s);

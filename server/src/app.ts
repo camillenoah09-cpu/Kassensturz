@@ -7,6 +7,7 @@ import { HeaderNotFoundError, PresetMismatchError, importCsv } from "./import/se
 import { applyRulesToUncategorized, isRegexPattern } from "./rules/engine";
 import { MONTH_FILTER_SQL, MONTH_RE } from "./lib/months";
 import { createSummaryRoutes } from "./summary";
+import { createGoalRoutes } from "./goals";
 
 const ACCOUNT_TYPES = new Set(["giro", "depot", "cash", "credit"]);
 const CATEGORY_KINDS = new Set(["income", "expense", "transfer"]);
@@ -37,6 +38,10 @@ export function createApp(db: Database): Hono {
   // --- summary (Phase 2 aggregation, see src/summary.ts) ----------------------
 
   app.route("/api/summary", createSummaryRoutes(db));
+
+  // --- goals (Phase 3 savings goals, see src/goals.ts) -----------------------
+
+  app.route("/api/goals", createGoalRoutes(db));
 
   // --- accounts -------------------------------------------------------------
 

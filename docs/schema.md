@@ -1,4 +1,4 @@
-# Datenmodell — v0.4 (Phase-1-Tabellen umgesetzt in db/migrations/; Konto-Typ 'credit' via Migration 003, 2026-07-16)
+# Datenmodell — v0.5 (Phase-1-Tabellen umgesetzt in db/migrations/; Konto-Typ 'credit' via Migration 003; goals + goal_allocations via Migration 004, 2026-07-16)
 
 Gepflegt vom data-engineer. Änderungen zuerst hier, dann als Migration. Begründungen → decisions.md.
 
@@ -73,22 +73,33 @@ Auto-Kategorisierung. Anwendung: nach `priority` absteigend, erster Treffer gewi
 | category_id | FK → categories, NOT NULL | |
 | active | INTEGER NOT NULL DEFAULT 1 | |
 
-## goals (Phase 3)
+## goals (Phase 3 — umgesetzt in Migration 004, 2026-07-16)
 | Spalte | Typ | Notiz |
 |---|---|---|
 | id | INTEGER PK | |
-| name | TEXT NOT NULL | |
-| target_cents | INTEGER NOT NULL | |
-| target_date | TEXT NULL | |
-| created_at | TEXT | |
+| name | TEXT NOT NULL | Anzeigename, getrimmt gespeichert |
+| target_cents | INTEGER NOT NULL | CHECK: `target_cents > 0` — ein Ziel über 0 € ist kein Ziel; garantiert außerdem, dass `progress = saved/target` nie durch 0 teilt |
+| target_date | TEXT NULL | ISO `YYYY-MM-DD`. NULL = Ziel ohne Termin → keine Monatsrate berechenbar |
+| created_at | TEXT NOT NULL | DEFAULT strftime('%Y-%m-%dT%H:%M:%SZ','now') — ISO 8601 UTC, wie transactions |
 
-## goal_allocations (Phase 3)
+## goal_allocations (Phase 3 — umgesetzt in Migration 004, 2026-07-16)
+Monatliche Zuweisung aus dem Überschuss. **Pro Ziel und Monat genau eine Zeile** — eine Korrektur ist ein Update, keine Zweitzeile.
+
 | Spalte | Typ | Notiz |
 |---|---|---|
 | id | INTEGER PK | |
-| goal_id | FK → goals | |
-| month | TEXT | 'YYYY-MM' |
-| amount_cents | INTEGER | |
+| goal_id | INTEGER NOT NULL | FK → goals(id) **ON DELETE CASCADE** — Zuweisungen ohne Ziel sind sinnlos, das Löschen eines Ziels räumt sie mit ab |
+| month | TEXT NOT NULL | 'YYYY-MM'. CHECK: `month GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]'` |
+| amount_cents | INTEGER NOT NULL | CHECK: `amount_cents > 0` — siehe Semantik unten |
+
+Index: UNIQUE `idx_goal_allocations_goal_month(goal_id, month)` — trägt den Upsert (`INSERT … ON CONFLICT(goal_id, month) DO UPDATE`) und deckt als Präfix auch die Suche nach `goal_id` ab (kein zweiter Index nötig).
+
+Semantik:
+- **`amount_cents > 0`**: 0 ist keine Zuweisung, sondern deren Abwesenheit — die API löscht die Zeile bei `amountCents: 0`, negative Beträge lehnt sie mit 400 ab. Der CHECK schreibt genau diesen Vertrag in die DB (Defense in depth), damit „keine Zuweisung" genau eine Darstellung hat (keine Zeile) statt zwei (keine Zeile *oder* 0-Zeile).
+- **`month` ist der Zuweisungs-Monat, nicht das Buchungsdatum**: Zuweisungen sind Absichten aus dem Monatsüberschuss, keine Transaktionen. Es gibt (in Phase 3) bewusst keine FK-Verknüpfung zu `transactions`.
+- Das CHECK auf `month` ist ein Format-, kein Kalender-Check: GLOB kann `2026-13` nicht ausschließen. Die API validiert zusätzlich per `MONTH_RE` (Monat 01–12).
+
+Migration 004 ist rein additiv (nur CREATE TABLE/INDEX), also **ohne** `-- runner:foreign_keys=off`-Marker: es wird keine bestehende Tabelle neu gebaut.
 
 ## Phase 4 — erst dann anlegen
 - **positions**: isin, name, quantity_micro (INTEGER, Stück × 1 000 000 — Bruchstücke aus Sparplänen!), avg_cost_cents

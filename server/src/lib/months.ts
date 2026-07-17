@@ -49,6 +49,19 @@ export function monthSpan(from: string, to: string): number {
   return toIndex(to) - toIndex(from) + 1;
 }
 
+/**
+ * Signed distance in months from `from` (EXCLUSIVE) to `to` (INCLUSIVE) —
+ * "2026-07" -> "2026-12" = 5, i.e. the number of months you still have to pay
+ * into a goal when `from` is the current month. from === to -> 0; to before
+ * from -> negative (the caller decides what an overdue goal means).
+ *
+ * Pure integer math on the month index, so year boundaries are not a special
+ * case: 2026-11 -> 2027-02 = 3.
+ */
+export function monthDiff(from: string, to: string): number {
+  return toIndex(to) - toIndex(from);
+}
+
 /** Inclusive list of "YYYY-MM" strings from `from` to `to` (gap filling). */
 export function monthRange(from: string, to: string): string[] {
   const span = monthSpan(from, to);

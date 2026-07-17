@@ -75,8 +75,11 @@ describe("migration 003 (accounts CHECK gains 'credit')", () => {
       .prepare("SELECT SUM(amount_cents) AS s FROM transactions")
       .get() as { s: number };
 
-    const applied = migrate(db); // real MIGRATIONS_DIR: only 003 is pending
-    expect(applied).toEqual(["003_account_type_credit.sql"]);
+    // real MIGRATIONS_DIR: 003 and every later migration are pending here.
+    // Assert that 003 ran rather than pinning the exact list — otherwise every
+    // future additive migration breaks a test that is not about it.
+    const applied = migrate(db);
+    expect(applied).toContain("003_account_type_credit.sql");
 
     // data intact: counts + full row samples + money total
     expect(counts(db)).toEqual(countsBefore);
@@ -162,6 +165,6 @@ describe("migration runner foreign_keys=off marker", () => {
       db.exec("ROLLBACK");
     }
     // outside a transaction it applies cleanly
-    expect(migrate(db)).toEqual(["003_account_type_credit.sql"]);
+    expect(migrate(db)).toContain("003_account_type_credit.sql");
   });
 });
