@@ -12,15 +12,37 @@ export function formatCents(cents: number): string {
   return EUR.format((cents + 0) / 100);
 }
 
-// Savings rate is a ratio (0.183…), not money. Display-only rounding to whole
-// percent; null (no income) renders as an em dash.
+// The same de-DE amount WITHOUT the currency symbol ("1.200,00") — for
+// prefilling an <input> that parseEuroToCents reads back. Intl formats, we
+// don't: no toFixed, no hand-rolled decimal string. Display/input only.
+const EUR_PLAIN = new Intl.NumberFormat("de-DE", {
+  minimumFractionDigits: 2,
+  maximumFractionDigits: 2,
+});
+
+export function centsToInput(cents: number): string {
+  return EUR_PLAIN.format((cents + 0) / 100);
+}
+
+// Ratios (savings rate, goal progress) are relations, not money. Display-only
+// rounding to whole percent.
 const PERCENT = new Intl.NumberFormat("de-DE", {
   style: "percent",
   maximumFractionDigits: 0,
 });
 
+export function formatPercent(ratio: number): string {
+  return PERCENT.format(ratio);
+}
+
+// Savings rate is a ratio (0.183…); null (no income) renders as an em dash.
 export function formatSavingsRate(rate: number | null): string {
-  return rate === null ? "—" : PERCENT.format(rate);
+  return rate === null ? "—" : formatPercent(rate);
+}
+
+/** CSS class for coloring an amount by sign; zero stays neutral. */
+export function amountClass(cents: number): string {
+  return cents < 0 ? "neg" : cents > 0 ? "pos" : "";
 }
 
 // Compact axis labels for charts, e.g. "1,2 T€". Display only — never feed

@@ -104,6 +104,36 @@ export interface YearSummary {
   savings_rate: number | null;
 }
 
+// --- Savings goals (Phase 3, docs/api.md) -----------------------------------
+// Sign exception, deliberate: unlike /api/summary/*, all goal amounts are
+// POSITIVE. A goal is an amount, not a movement.
+
+export interface Allocation {
+  id: number;
+  month: string; // "YYYY-MM"
+  amount_cents: number; // integer > 0 — 0 does not exist, it deletes the row
+}
+
+/** Raw row — returned by POST and PATCH (no derived fields: those need currentMonth). */
+export interface Goal {
+  id: number;
+  name: string;
+  target_cents: number; // integer > 0
+  target_date: string | null; // "YYYY-MM-DD", null = no deadline
+  created_at: string;
+}
+
+/** Computed view — returned by GET /api/goals. The server computes, the UI shows. */
+export interface GoalView extends Goal {
+  saved_cents: number;
+  remaining_cents: number; // max(0, target - saved) — never negative
+  months_remaining: number | null; // null without target_date; negative = overdue
+  required_monthly_cents: number | null; // null without date or months <= 0; 0 = reached
+  overdue: boolean;
+  progress: number; // ratio saved/target, may exceed 1
+  allocations: Allocation[]; // descending by month
+}
+
 interface ApiError {
   error: string;
 }
@@ -240,4 +270,66 @@ export function getCategorySeries(
 export function getYearSummary(year: string): Promise<YearSummary> {
   const search = new URLSearchParams({ year });
   return request<YearSummary>(`/api/summary/year?${search.toString()}`);
+}
+
+// --- Savings goals (Phase 3) -------------------------------------------------
+
+/**
+ * `currentMonth` is mandatory: the server has no timezone-safe "today", the UI
+ * does. All remaining-month fields are relative to it (docs/api.md).
+ */
+export function getGoals(currentMonth: string): Promise<GoalView[]> {
+  const search = new URLSearchParams({ currentMonth });
+  return request<GoalView[]>(`/api/goals?${search.toString()}`);
+}
+
+export function createGoal(input: {
+  name: string;
+  targetCents: number;
+  targetDate?: string | null;
+}): Promise<Goal> {
+  return request<Goal>("/api/goals", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(input),
+  });
+}
+
+/**
+ * Partial update — only the keys present change. `targetDate: null` CLEARS the
+ * date, omitting the key leaves it alone; hence the explicit optional key
+ * rather than a plain Partial<Goal>.
+ */
+export function patchGoal(
+  id: number,
+  input: { name?: string; targetCents?: number; targetDate?: string | null },
+): Promise<Goal> {
+  return request<Goal>(`/api/goals/${id}`, {
+    method: "PATCH",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(input),
+  });
+}
+
+export function deleteGoal(id: number): Promise<{ deleted: true }> {
+  return request<{ deleted: true }>(`/api/goals/${id}`, { method: "DELETE" });
+}
+
+/**
+ * Upsert of one month's allocation. `amountCents: 0` deletes it and answers
+ * `{ allocation: null }` — "no allocation" has exactly one representation.
+ */
+export function putAllocation(
+  goalId: number,
+  month: string,
+  amountCents: number,
+): Promise<{ allocation: Allocation | null }> {
+  return request<{ allocation: Allocation | null }>(
+    `/api/goals/${goalId}/allocations/${month}`,
+    {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ amountCents }),
+    },
+  );
 }

@@ -2,10 +2,31 @@ import { describe, expect, it } from "vitest";
 import {
   lastMonths,
   monthLabel,
+  monthLabelFromDate,
   monthName,
   monthShortLabel,
   shiftMonth,
 } from "./month";
+
+describe("monthLabelFromDate", () => {
+  it("verwirft den Tag und zeigt Monat + Jahr", () => {
+    expect(monthLabelFromDate("2027-06-30")).toBe("Juni 2027");
+    expect(monthLabelFromDate("2026-01-01")).toBe("Januar 2026");
+  });
+
+  it("kennt keine Zeitzonen-Verschiebung: der Erste bleibt im selben Monat", () => {
+    // Ein Date-Objekt könnte hier UTC-bedingt in den Vormonat rutschen —
+    // String-Zerlegung kann das prinzipiell nicht.
+    expect(monthLabelFromDate("2026-03-01")).toBe("März 2026");
+    expect(monthLabelFromDate("2026-12-31")).toBe("Dezember 2026");
+  });
+
+  it("reicht unlesbare Eingabe durch, statt die Liste zu sprengen", () => {
+    expect(monthLabelFromDate("2027-13-01")).toBe("2027-13-01");
+    expect(monthLabelFromDate("Unfug")).toBe("Unfug");
+    expect(monthLabelFromDate("")).toBe("");
+  });
+});
 
 describe("shiftMonth", () => {
   it("geht über die Jahresgrenze vorwärts (Dez → Jan)", () => {

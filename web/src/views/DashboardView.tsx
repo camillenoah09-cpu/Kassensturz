@@ -25,7 +25,12 @@ import {
   getYearSummary,
 } from "../lib/api";
 import { buildBarRows, buildTrendRows } from "../lib/chartData";
-import { formatCents, formatCentsAxis, formatSavingsRate } from "../lib/format";
+import {
+  amountClass,
+  formatCents,
+  formatCentsAxis,
+  formatSavingsRate,
+} from "../lib/format";
 import {
   currentMonth,
   lastMonths,
@@ -74,11 +79,6 @@ const TOOLTIP_STYLE = {
 // Tooltip values are cents; recharts types the value loosely, hence Number().
 function tooltipCents(value: unknown): string {
   return formatCents(Number(value));
-}
-
-/** CSS class for coloring an amount by sign; zero stays neutral. */
-function amountClass(cents: number): string {
-  return cents < 0 ? "neg" : cents > 0 ? "pos" : "";
 }
 
 export function DashboardView({ onGoToUncategorized }: Props) {

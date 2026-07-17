@@ -1,5 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { formatCents, formatCentsAxis, formatSavingsRate } from "./format";
+import {
+  amountClass,
+  centsToInput,
+  formatCents,
+  formatCentsAxis,
+  formatPercent,
+  formatSavingsRate,
+} from "./format";
 
 // Intl setzt vor das €-Zeichen je nach ICU-Version ein Narrow No-Break Space
 // (U+202F) oder No-Break Space (U+00A0). Für stabile Vergleiche normalisieren
@@ -52,6 +59,39 @@ describe("formatSavingsRate", () => {
 
   it("kann negativ sein (Monat im Minus)", () => {
     expect(norm(formatSavingsRate(-0.25))).toBe("-25 %");
+  });
+});
+
+describe("centsToInput", () => {
+  it("formatiert ohne €-Zeichen, immer mit zwei Nachkommastellen", () => {
+    expect(norm(centsToInput(120000))).toBe("1.200,00");
+    expect(norm(centsToInput(120050))).toBe("1.200,50");
+    expect(norm(centsToInput(10910))).toBe("109,10");
+    expect(norm(centsToInput(5))).toBe("0,05");
+    expect(norm(centsToInput(0))).toBe("0,00");
+  });
+
+  it("normalisiert negatives Null", () => {
+    expect(norm(centsToInput(-0))).toBe("0,00");
+  });
+});
+
+describe("formatPercent", () => {
+  it("rundet die Verhältniszahl auf ganze Prozent", () => {
+    expect(norm(formatPercent(0.183))).toBe("18 %");
+    expect(norm(formatPercent(0))).toBe("0 %");
+  });
+
+  it("zeigt Werte über 100 % (übersparte Sparziele)", () => {
+    expect(norm(formatPercent(1.25))).toBe("125 %");
+  });
+});
+
+describe("amountClass", () => {
+  it("färbt nur nach Vorzeichen; null bleibt neutral", () => {
+    expect(amountClass(-1)).toBe("neg");
+    expect(amountClass(1)).toBe("pos");
+    expect(amountClass(0)).toBe("");
   });
 });
 

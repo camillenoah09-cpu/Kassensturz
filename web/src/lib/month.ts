@@ -45,6 +45,18 @@ export function monthLabel(ym: string): string {
   return `${name} ${ym.slice(0, 4)}`;
 }
 
+/**
+ * Month label for an ISO date "YYYY-MM-DD", e.g. "2027-06-15" -> "Juni 2027".
+ * Goals carry a day, but the app reasons in months only (docs/api.md) — the day
+ * is dropped by slicing, never by parsing into a Date (no timezone can shift a
+ * substring). Unreadable input is passed through verbatim instead of throwing:
+ * a goal list must not blank out over one odd date string.
+ */
+export function monthLabelFromDate(isoDate: string): string {
+  const ym = isoDate.slice(0, 7);
+  return YM_PATTERN.test(ym) ? monthLabel(ym) : isoDate;
+}
+
 /** German month name only (no year), e.g. "Juli" — for year-table rows. */
 export function monthName(ym: string): string {
   assertMonth(ym);

@@ -580,6 +580,177 @@ button.warn-link:hover {
   color: var(--amount-neg);
 }
 
+/* --- Savings goals -------------------------------------------------------- */
+
+/* Inline numbers outside tables (hints, goal cards). Red/green stays reserved
+   for amounts — .num alone is neutral, the sign class colors it. */
+.num {
+  font-variant-numeric: tabular-nums;
+}
+
+.num.pos {
+  color: var(--amount-pos);
+}
+
+.num.neg {
+  color: var(--amount-neg);
+}
+
+.goal-context {
+  color: var(--text-dim);
+  font-size: 12px;
+  margin: 0 0 14px;
+}
+
+.goal {
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  padding: 12px 14px;
+  margin-bottom: 12px;
+}
+
+.goal-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 16px;
+  margin-bottom: 10px;
+}
+
+.goal-name {
+  font-weight: 600;
+}
+
+/* Overdue is a state, not an amount: neutral and italic, never red. */
+.goal-flag {
+  margin-left: 8px;
+  color: var(--text-dim);
+  font-size: 11px;
+  font-style: italic;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  border: 1px solid var(--border);
+  border-radius: 3px;
+  padding: 0 5px;
+}
+
+.goal-meta {
+  color: var(--text-dim);
+  font-size: 12px;
+  margin-top: 2px;
+}
+
+.goal-actions {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  white-space: nowrap;
+}
+
+.goal-confirm {
+  color: var(--text-dim);
+  font-size: 12px;
+}
+
+/* The phase-3 gate number: the rate must be unmistakable at a glance. */
+.goal-rate {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 4px 10px;
+  padding: 8px 0;
+  border-top: 1px solid var(--border);
+  border-bottom: 1px solid var(--border);
+}
+
+.goal-rate-label {
+  color: var(--text-dim);
+  font-size: 11px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+}
+
+.goal-rate-value {
+  font-size: 22px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.goal-rate-unit {
+  font-size: 13px;
+  font-weight: 400;
+  color: var(--text-dim);
+}
+
+.goal-rate-sub {
+  color: var(--text-dim);
+  font-size: 12px;
+}
+
+.goal-progress {
+  display: grid;
+  grid-template-columns: minmax(80px, 220px) 1fr;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 0;
+}
+
+.goal-progress-text {
+  color: var(--text-dim);
+  font-size: 12px;
+}
+
+.goal-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 3px 0;
+}
+
+/* Labels are block-level by default; inside these one-line rows they sit next
+   to the field. */
+.goal-row label {
+  margin-bottom: 0;
+  white-space: nowrap;
+}
+
+.goal-row .hint {
+  margin-top: 0;
+}
+
+.goal-row-result {
+  color: var(--text-dim);
+  font-size: 12px;
+}
+
+.goal-row-error {
+  margin: 2px 0 0;
+  padding: 0 0 0 10px;
+}
+
+.goal-allocations {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 16px;
+  list-style: none;
+  margin: 6px 0 0;
+  padding: 6px 0 0;
+  border-top: 1px solid var(--border);
+  font-size: 12px;
+  color: var(--text-dim);
+}
+
+.goal-allocations li {
+  display: flex;
+  gap: 6px;
+}
+
+.goal-alloc-month {
+  color: var(--text-dim);
+}
+
 /* Year overview table */
 
 .year-table td.year-month {
