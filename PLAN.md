@@ -43,11 +43,13 @@ Kontext: Noahs „Sparen/Depot"-Umbuchungen gehen real auf seine Kreditkarte (On
 
 ## Phase 3 — Sparziele
 
-- [ ] `goals` + `goal_allocations`: Zielbetrag, Zieldatum, daraus berechnete nötige Monatsrate
-- [ ] Fortschrittsanzeige + Was-wäre-wenn (Rate ändern → neues Zieldatum live)
-- [ ] Monatliche Zuweisung aus dem Monatsüberschuss
+- [x] `goals` + `goal_allocations` (Migration 004, additiv): Zielbetrag, Zieldatum, daraus berechnete nötige Monatsrate
+- [x] Fortschrittsanzeige + Was-wäre-wenn (Rate ändern → neues Zieldatum live)
+- [x] Monatliche Zuweisung aus dem Monatsüberschuss (Überschuss als Orientierung eingeblendet)
 
 **Gate:** Ein reales Sparziel von Noah ist angelegt und die berechnete Monatsrate stimmt handnachgerechnet.
+
+**Stand 2026-07-17:** Gebaut, reviewt, QA grün (392 Tests: 310 Server + 82 Web). Das Review fand den Gate-Killer: das Rest-Fenster war exklusiv des laufenden Monats → 109,10 € statt handgerechneter 100,00 €. Korrigiert und als Entscheidung dokumentiert (decisions.md 2026-07-17): **Rest-Fenster = alle Monate von currentMonth bis Zielmonat ohne Zuweisung.** QA-Kern-Invariante bewiesen: „Wer die angezeigte Rate zahlt, erreicht das Ziel" (9 Konstellationen, Rate steigt nie, unteilbare Beträge landen exakt). Browser-verifiziert gegen Wegwerf-DB: Ziel „1.200 € bis Juni 2027" → „100,00 €/Monat, noch 12 offene Monate"; nach Zuweisung von 100 € bleibt die Rate bei 100,00 € (11 offene Monate); Was-wäre-wenn mit 150 € → Februar 2027. Echte DB unangetastet (542 Buchungen, 0 Ziele). **Gate wartet auf Noah.**
 
 ## Phase 4 — Depot (FNZ)
 
@@ -62,6 +64,7 @@ Kontext: Noahs „Sparen/Depot"-Umbuchungen gehen real auf seine Kreditkarte (On
 
 - FinTS/HBCI-Bankanbindung statt CSV
 - Count-Endpoint für den Unkategorisiert-Badge (UI lädt derzeit die volle Liste nur für die Anzahl)
+- Zuweisung für andere Monate als den laufenden (UI kann nur `currentMonth`). Achtung: Das Was-wäre-wenn ignoriert künftige Zuweisungen bewusst — sobald die UI sie anlegen kann, weicht die Projektion um einen Monat ab (api.md) und muss mitgezogen werden.
 - Budgets pro Kategorie mit Warnschwellen
 - KI-Fallback für die Unkategorisiert-Queue
 - Monatsreport-Export (PDF/CSV)
