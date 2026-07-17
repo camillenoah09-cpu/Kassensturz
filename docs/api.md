@@ -218,6 +218,22 @@ Grundregeln:
 - **`currentMonth=YYYY-MM` ist bei `GET /api/goals` Pflicht** (`400` wenn er fehlt oder das Format nicht stimmt). Der Server hat keine zeitzonensichere „heute"-Quelle — die UI kennt ihren Monat, der Server nicht (decisions.md 2026-07-16). Alle Restmonats-Felder beziehen sich auf diesen Wert.
 - **Monats-, nicht Tages-Granularität:** vom `target_date` zählt nur der Monat (`YYYY-MM`). Ein Ziel ist erst überfällig, wenn sein Zielmonat **echt vor** `currentMonth` liegt.
 - Schreib-Endpoints geben die **rohe Zeile** zurück (ohne berechnete Felder) — die hängen an `currentMonth`, den ein POST/PATCH nicht kennt. Nach dem Schreiben `GET /api/goals?currentMonth=…` neu laden.
+- **Beträge sind gedeckelt:** `targetCents` und `amountCents` müssen ganzzahlig und `<= 1_000_000_000_000` (10 Mrd. €) sein, sonst `400`. Grund: `Number.isInteger(1e20)` ist `true`, SQLite würde den Wert als `real` ablegen und jede Summe darüber wäre Float-Arithmetik (eiserne Regel 1).
+
+### Das Rest-Fenster — die eine Definition, die zählt (decisions.md 2026-07-17)
+
+`months_remaining` und `required_monthly_cents` hängen an genau dieser Regel:
+
+> **Rest-Fenster** = alle Monate `m` mit **`currentMonth <= m <= Zielmonat`**, für die **noch keine Zuweisung existiert.**
+> `months_remaining` = Anzahl dieser Monate (**nie negativ** — es ist eine Anzahl).
+> `required_monthly_cents` = `ceil((target_cents − saved_cents) / months_remaining)`.
+
+Das Wichtige daran:
+- **Der laufende Monat zählt mit** (inklusiv). „1.200 € bis Juni, jetzt ist Juli" → Juli…Juni = **12** Monate → 100,00 €/Monat. Das ist die Zahl, die Noah von Hand nachrechnet.
+- **Ein Monat mit Zuweisung fällt aus dem Fenster** — sein Geld steckt schon in `saved_cents`. Dadurch **springt die Rate nicht**, wenn zugewiesen wird: wer die geforderte Rate zuweist, bekommt beim nächsten Laden dieselbe Rate.
+- **Zuweisungen für künftige Monate sind erlaubt und normal** (kein `400`). Liegt der Monat im Fenster, zählt er einmal — in `saved_cents`, und sein Monat verlässt das Fenster.
+- **Zuweisungen außerhalb des Fensters** (vergangene Monate oder Monate **nach** dem Zielmonat) zählen in `saved_cents`, **schrumpfen das Fenster aber nicht**.
+- `months_remaining === 0` heißt: kein offener Monat mehr — entweder ist der Zielmonat vorbei (`overdue`) oder der Zielmonat ist der laufende und bereits zugewiesen.
 
 ```ts
 interface Allocation {
@@ -239,11 +255,12 @@ interface Goal {
 interface GoalView extends Goal {
   saved_cents: number;      // SUM(allocations.amount_cents), 0 wenn keine
   remaining_cents: number;  // max(0, target_cents - saved_cents) — NIE negativ
-  months_remaining: number | null;  // null wenn target_date null; sonst
-                                    // monthsBetween(currentMonth, Zielmonat),
-                                    // NEGATIV bei überschrittenem Zielmonat
+  months_remaining: number | null;  // Größe des Rest-Fensters (siehe oben):
+                                    // offene Monate currentMonth..Zielmonat.
+                                    // null wenn target_date null; sonst >= 0
+                                    // (eine Anzahl, NIE negativ)
   required_monthly_cents: number | null; // null wenn target_date null ODER
-                                         // months_remaining <= 0; 0 wenn erreicht
+                                         // months_remaining === 0; 0 wenn erreicht
   overdue: boolean;         // Zielmonat echt vor currentMonth UND remaining > 0
   progress: number;         // Verhältniszahl saved/target, kein Geld. Kann > 1
                             // sein (übersparte Ziele) — Balken clampt die UI
@@ -260,7 +277,7 @@ Response `200`: `GoalView[]` (aufsteigend nach id). Keine Ziele → `[]`.
 ### POST /api/goals
 Request: `{ name: string; targetCents: number; targetDate?: string | null }`
 Response `201`: `Goal` (`name` getrimmt).
-`400` bei: leerem Namen, `targetCents` nicht ganzzahlig oder `<= 0`, `targetDate` kein ISO `YYYY-MM-DD` bzw. kalendarisch unmöglich (`2027-02-31`, `2027-02-29` → 400; `2028-02-29` ist ok).
+`400` bei: leerem Namen, `targetCents` nicht ganzzahlig, `<= 0` oder `> 1_000_000_000_000` (10 Mrd. €), `targetDate` kein ISO `YYYY-MM-DD` bzw. kalendarisch unmöglich (`2027-02-31`, `2027-02-29` → 400; `2028-02-29` ist ok).
 
 ### PATCH /api/goals/:id
 Request: `{ name?: string; targetCents?: number; targetDate?: string | null }` — Teilupdate, nur übergebene Felder ändern sich. `targetDate: null` **löscht** das Zieldatum (Feld weglassen = unverändert).
@@ -273,7 +290,8 @@ Response `200`: `{ deleted: true }` — löscht das Ziel **samt aller Zuweisunge
 Request: `{ amountCents: number }` — Upsert: pro Ziel und Monat existiert genau eine Zuweisung, ein zweites PUT **überschreibt** (idempotent, keine Zweitzeile).
 Response `200`: `{ allocation: Allocation | null }`.
 - **`amountCents: 0` löscht die Zuweisung** und liefert `{ allocation: null }` (auch wenn keine existierte — kein Fehler). „Keine Zuweisung" hat genau eine Darstellung: keine Zeile.
-- `400` bei negativem oder nicht ganzzahligem `amountCents`, `400` bei `month` ≠ `YYYY-MM`, `404` unbekanntes Ziel.
+- **`:month` darf in der Zukunft liegen** — das ist ein normaler Vorgang (Geld für Januar vormerken), kein Fehler. Wirkung aufs Fenster: siehe Rest-Fenster oben.
+- `400` bei negativem, nicht ganzzahligem oder zu großem (`> 1_000_000_000_000`) `amountCents`, `400` bei `month` ≠ `YYYY-MM`, `404` unbekanntes Ziel.
 
 ### DELETE /api/goals/:id/allocations/:month
 Response `200`: `{ deleted: true }`. `404` wenn es für den Monat keine Zuweisung gibt, `400` bei `month` ≠ `YYYY-MM`.
@@ -284,30 +302,44 @@ Response `200`: `{ deleted: true }`. `404` wenn es für den Monat keine Zuweisun
 Der Slider „Rate ändern → neues Zieldatum live" darf nicht pro Pixel einen Request feuern. Deshalb hier die Formeln aus `server/src/lib/goals-math.ts` wörtlich — **identisch implementieren, sonst springt die Anzeige beim nächsten Reload**:
 
 ```ts
-// Monate von fromMonth (EXKLUSIV) bis toMonth (INKLUSIV): "2026-07" -> "2026-12" = 5.
 // Reine Integer-Mathematik auf dem Monatsindex, keine Date-Objekte:
 monthIndex(ym) = Number(ym.slice(0,4)) * 12 + (Number(ym.slice(5,7)) - 1)
-monthsBetween(from, to) = monthIndex(to) - monthIndex(from)   // negativ = überfällig
+monthDiff(from, to) = monthIndex(to) - monthIndex(from)   // vorzeichenbehaftet
 
-// Nötige Monatsrate (Server-Feld required_monthly_cents):
-requiredMonthlyCents(target, saved, months) =
-  months <= 0        -> null                 // Vorrang vor dem erreichten Fall!
-  target - saved <= 0 -> 0
-  sonst              -> Math.floor(((target - saved) + months - 1) / months)   // ceil
-
-// Monate bis zum Ziel bei gewählter Rate (der Slider-Fall):
+// Anzahl der Zahlungen bis zum Ziel bei gewählter Rate (der Slider-Fall).
+// Das Was-wäre-wenn ignoriert künftige Zuweisungen BEWUSST — es beantwortet
+// "ab jetzt diese Rate, wann bin ich fertig?" (Server und Client identisch):
 monthsNeeded(target, saved, monthly) =
   target - saved <= 0 -> 0                   // Vorrang vor rate <= 0!
   monthly <= 0        -> null                // erreicht das Ziel nie -> UI zeigt "—"
   sonst               -> Math.floor(((target - saved) + monthly - 1) / monthly) // ceil
 
-// Voraussichtlicher Zielmonat:
-projectedTargetMonth(currentMonth, monthsNeeded) =
-  monthsNeeded === null ? null : shiftMonth(currentMonth, monthsNeeded)
+// Voraussichtlicher Zielmonat — INKLUSIVE Semantik.
+// currentMonthAllocated leitet die UI aus allocations[] ab (kein API-Feld):
+//   currentMonthAllocated = allocations.some(a => a.month === currentMonth)
+projectedTargetMonth(currentMonth, N, currentMonthAllocated) =
+  N === null -> null
+  N === 0    -> currentMonth                          // schon erreicht
+  currentMonthAllocated -> shiftMonth(currentMonth, N)      // Zahlungen ab Folgemonat
+  sonst                 -> shiftMonth(currentMonth, N - 1)  // erste Zahlung DIESEN Monat
+
+// Nur zur Referenz — die UI ruft das NICHT auf, der Wert kommt als
+// required_monthly_cents vom Server (months = months_remaining):
+requiredMonthlyCents(target, saved, months) =
+  months <= 0         -> null                // Vorrang vor dem erreichten Fall!
+  target - saved <= 0 -> 0
+  sonst               -> Math.floor(((target - saved) + months - 1) / months)  // ceil
 ```
 
 Wichtig dabei:
 - **`ceil` niemals als `Math.ceil(a / b)`** auf einem Float-Quotienten, sondern als `Math.floor((a + b - 1) / b)` auf Integern. Sonst fehlt am Ende ein Cent (`ceil(100/3)` muss `34` sein, nicht `33`).
 - **Rundung immer auf**, nie ab: eine abgeschnittene Rate verfehlt das Ziel um bis zu (Monate − 1) Cent.
-- `monthsBetween` und `projectedTargetMonth` sind invers: die vom Server gelieferte Rate ergibt im Slider wieder exakt den Zielmonat.
+- **`N` ist eine Anzahl Zahlungen, kein Monatsabstand** — deshalb `N − 1`, wenn der laufende Monat noch offen ist: die erste Zahlung passiert dann in `currentMonth` selbst (`N = 1` → fertig diesen Monat).
+- Rate und Was-wäre-wenn sind konsistent: die vom Server gelieferte `required_monthly_cents` ergibt im Slider wieder exakt den Zielmonat (Server-Test „round-trip").
 - Alles bleibt Integer-Cent; `/ 100` passiert erst im `Intl.NumberFormat`.
+
+### Rendering-Hinweise
+
+- **`months_remaining === 0 && remaining_cents > 0`** → `required_monthly_cents` ist `null`. Es gibt keine Monatsrate mehr, weil kein offener Monat übrig ist. **Statt einer Rate den `remaining_cents` zeigen** („noch X € offen"), bei `overdue: true` zusätzlich als überfällig markieren. Nie „—" allein: der Restbetrag ist die einzige Zahl, die hier noch etwas aussagt.
+- `months_remaining === null` (kein `target_date`) → weder Rate noch Restmonate anzeigen; `progress` und `remaining_cents` funktionieren trotzdem.
+- `progress` kann `> 1` sein (übersparte Ziele) — Fortschrittsbalken clampen, den Prozentwert ruhig ehrlich zeigen.
