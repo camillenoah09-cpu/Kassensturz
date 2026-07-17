@@ -1,8 +1,8 @@
 import { Hono } from "hono";
 import type { Database } from "better-sqlite3";
 import { isValidIsoDate } from "./lib/dates";
-import { MONTH_RE } from "./lib/months";
-import { monthsBetween, requiredMonthlyCents } from "./lib/goals-math";
+import { MONTH_RE, monthDiff } from "./lib/months";
+import { remainingMonths, requiredMonthlyCents } from "./lib/goals-math";
 
 /**
  * Savings-goal endpoints (phase 3). Prepared statements only, money as
@@ -31,6 +31,24 @@ interface AllocationRow {
 
 const GOAL_SELECT = "SELECT id, name, target_cents, target_date, created_at FROM goals";
 
+/**
+ * Upper bound for any amount, in cents: 1e12 cents = 10 billion EUR. Together
+ * with Number.isSafeInteger this keeps money an exact integer end to end.
+ * Without it, Number.isInteger(1e20) is true, better-sqlite3 binds the value
+ * as a double, and SQLite stores it with type 'real' — every later SUM() over
+ * that column becomes float arithmetic and silently violates iron rule 1.
+ */
+const MAX_MONEY_CENTS = 1_000_000_000_000;
+
+/** Path ids are strict decimal digits — Number() would also swallow "0x1", "1e0", "1.0", " 1 ". */
+const ID_RE = /^\d+$/;
+
+function parsePathId(raw: string): number | null {
+  if (!ID_RE.test(raw)) return null;
+  const id = Number(raw);
+  return Number.isSafeInteger(id) ? id : null;
+}
+
 /** Validate a target_date input: ISO YYYY-MM-DD that exists in the calendar, or null. */
 function parseTargetDate(value: unknown): { targetDate: string | null; err: string | null } {
   if (value === null || value === undefined) return { targetDate: null, err: null };
@@ -40,10 +58,17 @@ function parseTargetDate(value: unknown): { targetDate: string | null; err: stri
   return { targetDate: value, err: null };
 }
 
-/** Validate a target_cents input: integer > 0 (mirrors the CHECK in migration 004). */
+/**
+ * Validate a target_cents input: safe integer > 0 and within MAX_MONEY_CENTS
+ * (mirrors the CHECK in migration 004, plus the bound that keeps SQLite from
+ * storing the value as 'real').
+ */
 function parseTargetCents(value: unknown): { targetCents: number; err: string | null } {
-  if (!Number.isInteger(value) || (value as number) <= 0) {
+  if (!Number.isSafeInteger(value) || (value as number) <= 0) {
     return { targetCents: 0, err: "targetCents muss eine ganze Zahl > 0 sein (Cent)" };
+  }
+  if ((value as number) > MAX_MONEY_CENTS) {
+    return { targetCents: 0, err: "targetCents ist zu groß (max. 10 Mrd. EUR)" };
   }
   return { targetCents: value as number, err: null };
 }
@@ -84,8 +109,17 @@ export function createGoalRoutes(db: Database): Hono {
 
       // month granularity: the server only knows YYYY-MM, never a day
       const targetMonth = goal.target_date === null ? null : goal.target_date.slice(0, 7);
+      // remaining window = months currentMonth..targetMonth WITHOUT an
+      // allocation — inclusive of currentMonth, so a fresh goal matches Noah's
+      // hand calculation (decisions.md 2026-07-17)
       const monthsRemaining =
-        targetMonth === null ? null : monthsBetween(currentMonth, targetMonth);
+        targetMonth === null
+          ? null
+          : remainingMonths(
+              currentMonth,
+              targetMonth,
+              allocations.map((a) => a.month)
+            );
       const requiredMonthly =
         monthsRemaining === null
           ? null
@@ -104,7 +138,10 @@ export function createGoalRoutes(db: Database): Hono {
         // overdue: the target month lies strictly BEFORE the current one and
         // something is still missing. Target month == current month is not
         // overdue — the month is still running (decisions.md 2026-07-16).
-        overdue: monthsRemaining !== null && monthsRemaining < 0 && remainingCents > 0,
+        // Uses the signed distance, not months_remaining: the window is a
+        // count and never goes negative.
+        overdue:
+          targetMonth !== null && monthDiff(currentMonth, targetMonth) < 0 && remainingCents > 0,
         // ratio, not money — division is the last step (like savings_rate).
         // target_cents > 0 is a CHECK, so this never divides by zero.
         progress: savedCents / goal.target_cents,
@@ -139,13 +176,15 @@ export function createGoalRoutes(db: Database): Hono {
   });
 
   goals.patch("/:id", async (c) => {
-    const id = Number(c.req.param("id"));
-    if (!Number.isInteger(id)) return c.json({ error: "Ungültige id" }, 400);
+    const id = parsePathId(c.req.param("id"));
+    if (id === null) return c.json({ error: "Ungültige id" }, 400);
     const existing = db.prepare("SELECT id FROM goals WHERE id = ?").get(id);
     if (!existing) return c.json({ error: `Ziel ${id} existiert nicht` }, 404);
 
     const body = await c.req.json().catch(() => null);
-    if (body === null || typeof body !== "object") {
+    // Array.isArray: typeof [] is "object", so a PATCH with [1,2] would slip
+    // through and fail later with a misleading "no fields" message
+    if (body === null || typeof body !== "object" || Array.isArray(body)) {
       return c.json({ error: "Body muss ein JSON-Objekt sein" }, 400);
     }
 
@@ -184,8 +223,8 @@ export function createGoalRoutes(db: Database): Hono {
   });
 
   goals.delete("/:id", (c) => {
-    const id = Number(c.req.param("id"));
-    if (!Number.isInteger(id)) return c.json({ error: "Ungültige id" }, 400);
+    const id = parsePathId(c.req.param("id"));
+    if (id === null) return c.json({ error: "Ungültige id" }, 400);
     // allocations go with it via ON DELETE CASCADE (foreign_keys is ON for
     // every connection, see src/db.ts)
     const info = db.prepare("DELETE FROM goals WHERE id = ?").run(id);
@@ -196,8 +235,8 @@ export function createGoalRoutes(db: Database): Hono {
   // --- allocations ----------------------------------------------------------
 
   goals.put("/:id/allocations/:month", async (c) => {
-    const id = Number(c.req.param("id"));
-    if (!Number.isInteger(id)) return c.json({ error: "Ungültige id" }, 400);
+    const id = parsePathId(c.req.param("id"));
+    if (id === null) return c.json({ error: "Ungültige id" }, 400);
     const month = c.req.param("month");
     if (!MONTH_RE.test(month)) {
       return c.json({ error: "month muss das Format YYYY-MM haben" }, 400);
@@ -207,11 +246,16 @@ export function createGoalRoutes(db: Database): Hono {
 
     const body = await c.req.json().catch(() => null);
     const amountCents = body?.amountCents;
-    if (!Number.isInteger(amountCents)) {
+    // isSafeInteger, not isInteger: 1e20 passes isInteger and would be stored
+    // as 'real' -> every SUM over the column turns into float math
+    if (!Number.isSafeInteger(amountCents)) {
       return c.json({ error: "amountCents muss eine ganze Zahl sein (Cent)" }, 400);
     }
     if (amountCents < 0) {
       return c.json({ error: "amountCents darf nicht negativ sein" }, 400);
+    }
+    if (amountCents > MAX_MONEY_CENTS) {
+      return c.json({ error: "amountCents ist zu groß (max. 10 Mrd. EUR)" }, 400);
     }
     // 0 = absence of an allocation, and absence has exactly one representation:
     // no row (decisions.md 2026-07-16)
@@ -235,8 +279,8 @@ export function createGoalRoutes(db: Database): Hono {
   });
 
   goals.delete("/:id/allocations/:month", (c) => {
-    const id = Number(c.req.param("id"));
-    if (!Number.isInteger(id)) return c.json({ error: "Ungültige id" }, 400);
+    const id = parsePathId(c.req.param("id"));
+    if (id === null) return c.json({ error: "Ungültige id" }, 400);
     const month = c.req.param("month");
     if (!MONTH_RE.test(month)) {
       return c.json({ error: "month muss das Format YYYY-MM haben" }, 400);

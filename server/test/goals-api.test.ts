@@ -103,6 +103,89 @@ describe("POST /api/goals", () => {
   });
 });
 
+describe("money stays an exact integer (iron rule 1)", () => {
+  // Number.isInteger(1e20) is true -> better-sqlite3 would bind a double and
+  // SQLite would store type 'real'. Every later SUM() would be float math.
+  it.each([
+    ["1e20", 1e20],
+    ["MAX_SAFE_INTEGER + 1", Number.MAX_SAFE_INTEGER + 1],
+    ["above the 10 bn EUR cap", 1_000_000_000_001],
+    ["Infinity", Number.POSITIVE_INFINITY],
+  ])("rejects targetCents %s with 400", async (_label, targetCents) => {
+    const res = await app.request("/api/goals", jsonReq("POST", { name: "X", targetCents }));
+    expect(res.status).toBe(400);
+    expect(db.prepare("SELECT COUNT(*) AS n FROM goals").get()).toMatchObject({ n: 0 });
+  });
+
+  it("accepts the cap itself and stores it as an INTEGER, not a REAL", async () => {
+    const res = await app.request(
+      "/api/goals",
+      jsonReq("POST", { name: "X", targetCents: 1_000_000_000_000 })
+    );
+    expect(res.status).toBe(201);
+    expect(
+      db.prepare("SELECT typeof(target_cents) AS t FROM goals WHERE id = 1").get()
+    ).toMatchObject({ t: "integer" });
+  });
+
+  it.each([
+    ["1e20", 1e20],
+    ["MAX_SAFE_INTEGER + 1", Number.MAX_SAFE_INTEGER + 1],
+    ["above the 10 bn EUR cap", 1_000_000_000_001],
+  ])("rejects amountCents %s with 400", async (_label, amountCents) => {
+    const id = await createGoal({ name: "X", targetCents: 120000 });
+    const res = await app.request(
+      `/api/goals/${id}/allocations/2026-07`,
+      jsonReq("PUT", { amountCents })
+    );
+    expect(res.status).toBe(400);
+    expect(db.prepare("SELECT COUNT(*) AS n FROM goal_allocations").get()).toMatchObject({ n: 0 });
+  });
+
+  it("stores a valid allocation as an INTEGER, not a REAL", async () => {
+    const id = await createGoal({ name: "X", targetCents: 120000 });
+    expect((await allocate(id, "2026-07", 20000)).status).toBe(200);
+    expect(
+      db.prepare("SELECT typeof(amount_cents) AS t FROM goal_allocations").get()
+    ).toMatchObject({ t: "integer" });
+  });
+
+  it("PATCH rejects an unsafe targetCents too", async () => {
+    const id = await createGoal({ name: "X", targetCents: 120000 });
+    const res = await app.request(`/api/goals/${id}`, jsonReq("PATCH", { targetCents: 1e20 }));
+    expect(res.status).toBe(400);
+    expect(
+      db.prepare("SELECT typeof(target_cents) AS t FROM goals WHERE id = ?").get(id)
+    ).toMatchObject({ t: "integer" });
+  });
+});
+
+describe("path parameters are strict", () => {
+  // Number() happily accepts all of these and would silently hit goal 1
+  it.each(["0x1", "1e0", "1.0", "%201%20", "+1", "1abc"])(
+    "rejects id %s with 400 instead of resolving it to goal 1",
+    async (rawId) => {
+      await createGoal({ name: "Echt", targetCents: 120000 });
+      const res = await app.request(`/api/goals/${rawId}`, jsonReq("PATCH", { name: "Gekapert" }));
+      expect(res.status).toBe(400);
+      // goal 1 is untouched
+      expect(db.prepare("SELECT name FROM goals WHERE id = 1").get()).toMatchObject({
+        name: "Echt",
+      });
+    }
+  );
+
+  it("rejects a non-numeric id on DELETE with 400", async () => {
+    const res = await app.request("/api/goals/1.0", { method: "DELETE" });
+    expect(res.status).toBe(400);
+  });
+
+  it("rejects a non-numeric id on the allocation upsert with 400", async () => {
+    const res = await app.request("/api/goals/1e0/allocations/2026-07", jsonReq("PUT", { amountCents: 1 }));
+    expect(res.status).toBe(400);
+  });
+});
+
 describe("GET /api/goals — computed fields", () => {
   it("requires currentMonth", async () => {
     expect((await app.request("/api/goals")).status).toBe(400);
@@ -116,32 +199,81 @@ describe("GET /api/goals — computed fields", () => {
     }
   );
 
-  it("computes Noah's gate scenario by hand: 1.200 EUR, 11 months -> 10910/month", async () => {
-    // target 2027-06-30, current month 2026-07
-    // months_remaining = monthsBetween(2026-07, 2027-06) = 11 (Aug 2026 .. Jun 2027)
-    // required = ceil(120000 / 11) = ceil(10909.09) = 10910
+  // (a) THE GATE TEST — this exact number is what Noah checks by hand.
+  it("(a) GATE: fresh goal 1.200 EUR, target 2027-06-30, now 2026-07 -> 100,00 EUR/month", async () => {
+    // Window is INCLUSIVE of the current month and has no allocations yet:
+    //   Jul, Aug, Sep, Oct, Nov, Dec, Jan, Feb, Mar, Apr, May, Jun = 12 months
+    // required = ceil(120000 / 12) = 10000 cents = 100,00 EUR — matches Noah's
+    // hand calculation. (The old exclusive window said 11 -> 10910 = 109,10 EUR.)
     await createGoal({ name: "Notgroschen", targetCents: 120000, targetDate: "2027-06-30" });
     const [goal] = await listGoals("2026-07");
     expect(goal).toMatchObject({
       saved_cents: 0,
       remaining_cents: 120000,
-      months_remaining: 11,
-      required_monthly_cents: 10910,
+      months_remaining: 12,
+      required_monthly_cents: 10000,
       overdue: false,
       progress: 0,
       allocations: [],
     });
   });
 
-  it("counts allocations into saved/remaining/progress and re-derives the rate", async () => {
-    const id = await createGoal({
-      name: "Notgroschen",
-      targetCents: 120000,
-      targetDate: "2027-06-30",
+  // (b) The hallmark of the correct model: allocating must not move the rate.
+  it("(b) allocating the required rate for the current month keeps the rate stable", async () => {
+    const id = await createGoal({ name: "Notgroschen", targetCents: 120000, targetDate: "2027-06-30" });
+    // before: window 12, required 10000 (case a)
+    await allocate(id, "2026-07", 10000);
+    // after: saved = 10000, missing = 110000; July leaves the window -> 11 open
+    // required = ceil(110000 / 11) = 10000 -> UNCHANGED. The rate may not jump
+    // just because Noah did what the app told him to.
+    const [goal] = await listGoals("2026-07");
+    expect(goal).toMatchObject({
+      saved_cents: 10000,
+      remaining_cents: 110000,
+      months_remaining: 11,
+      required_monthly_cents: 10000,
     });
-    await allocate(id, "2026-06", 30000);
-    await allocate(id, "2026-07", 20000);
-    // saved = 50000, remaining = 70000, months_remaining = 11
+  });
+
+  // (c) The double-counting bug from the review: a future allocation inside
+  // the window must count once (in saved), not twice.
+  it("(c) future allocation inside the window: counted in saved, its month leaves the window", async () => {
+    const id = await createGoal({ name: "Notgroschen", targetCents: 120000, targetDate: "2027-06-30" });
+    await allocate(id, "2027-01", 60000); // future month, still inside Jul..Jun
+    // saved = 60000, missing = 60000; window 12 - 1 (Jan is taken) = 11
+    // required = ceil(60000 / 11) = ceil(5454.54) = 5455
+    // cross-check that this actually reaches the goal:
+    //   5455 * 11 + 60000 = 60005 + 60000 = 120005 >= 120000  ✓
+    const [goal] = await listGoals("2026-07");
+    expect(goal).toMatchObject({
+      saved_cents: 60000,
+      remaining_cents: 60000,
+      months_remaining: 11,
+      required_monthly_cents: 5455,
+    });
+    expect(5455 * 11 + 60000).toBeGreaterThanOrEqual(120000);
+    // and no 400: a future month is a perfectly valid allocation target
+  });
+
+  // (d) Outside the window: counts in saved, does not shrink the window.
+  it("(d) allocation AFTER the target month counts in saved but keeps the window at 12", async () => {
+    const id = await createGoal({ name: "Notgroschen", targetCents: 120000, targetDate: "2027-06-30" });
+    await allocate(id, "2027-08", 5000); // after the target month (2027-06)
+    // saved = 5000, missing = 115000; window stays Jul..Jun = 12 (Aug 2027 is
+    // not in it) -> required = ceil(115000 / 12) = ceil(9583.33) = 9584
+    const [goal] = await listGoals("2026-07");
+    expect(goal).toMatchObject({
+      saved_cents: 5000,
+      months_remaining: 12,
+      required_monthly_cents: 9584,
+    });
+  });
+
+  it("ignores a past allocation for the window but counts it in saved", async () => {
+    const id = await createGoal({ name: "Notgroschen", targetCents: 120000, targetDate: "2027-06-30" });
+    await allocate(id, "2026-06", 30000); // before the current month
+    await allocate(id, "2026-07", 20000); // the current month -> leaves the window
+    // saved = 50000, missing = 70000; window = 12 - 1 (only July is inside) = 11
     // required = ceil(70000 / 11) = ceil(6363.63) = 6364
     const [goal] = await listGoals("2026-07");
     expect(goal).toMatchObject({
@@ -189,13 +321,14 @@ describe("GET /api/goals — computed fields", () => {
     });
   });
 
-  it("marks a passed deadline as overdue with a null rate", async () => {
-    // target month 2026-04 lies before current month 2026-07 -> -3 months
+  it("marks a passed deadline as overdue with a null rate and an empty window", async () => {
+    // target month 2026-04 lies before current month 2026-07 -> empty window.
+    // months_remaining is a COUNT now, so it is 0, never negative.
     await createGoal({ name: "Zu spät", targetCents: 120000, targetDate: "2026-04-30" });
     const [goal] = await listGoals("2026-07");
     expect(goal).toMatchObject({
-      months_remaining: -3,
-      required_monthly_cents: null, // no meaningful rate without months
+      months_remaining: 0,
+      required_monthly_cents: null, // no month left to spread over
       overdue: true,
       remaining_cents: 120000,
     });
@@ -205,17 +338,33 @@ describe("GET /api/goals — computed fields", () => {
     const id = await createGoal({ name: "Geschafft", targetCents: 100000, targetDate: "2026-04-30" });
     await allocate(id, "2026-03", 100000);
     const [goal] = await listGoals("2026-07");
-    expect(goal).toMatchObject({ months_remaining: -3, overdue: false, remaining_cents: 0 });
+    expect(goal).toMatchObject({ months_remaining: 0, overdue: false, remaining_cents: 0 });
   });
 
-  it("target month == current month: 0 months left, null rate, NOT yet overdue", async () => {
-    // the month is still running and the server has no day-granular clock
+  it("target month == current month: the month is still open -> window 1, full amount due", async () => {
+    // the current month counts: one month left to put the whole 120000 aside.
+    // required = ceil(120000 / 1) = 120000. Not overdue — the month is running.
     await createGoal({ name: "Diesen Monat", targetCents: 120000, targetDate: "2026-07-31" });
+    const [goal] = await listGoals("2026-07");
+    expect(goal).toMatchObject({
+      months_remaining: 1,
+      required_monthly_cents: 120000,
+      overdue: false,
+    });
+  });
+
+  it("target month == current month AND already allocated: window 0, rate null", async () => {
+    // the only month in the window is taken -> nothing left to spread over,
+    // even though 20000 is still missing. This is the months_remaining === 0
+    // && remaining_cents > 0 case the UI renders as "Restbetrag" (api.md).
+    const id = await createGoal({ name: "Knapp", targetCents: 120000, targetDate: "2026-07-31" });
+    await allocate(id, "2026-07", 100000);
     const [goal] = await listGoals("2026-07");
     expect(goal).toMatchObject({
       months_remaining: 0,
       required_monthly_cents: null,
-      overdue: false,
+      remaining_cents: 20000,
+      overdue: false, // the deadline month has not passed yet
     });
   });
 
@@ -232,10 +381,10 @@ describe("GET /api/goals — computed fields", () => {
   });
 
   it("computes across the year boundary", async () => {
-    // monthsBetween(2026-11, 2027-02) = 3 -> ceil(90000/3) = 30000
+    // window Nov, Dec, Jan, Feb = 4 -> ceil(90000/4) = 22500
     await createGoal({ name: "Winter", targetCents: 90000, targetDate: "2027-02-15" });
     const [goal] = await listGoals("2026-11");
-    expect(goal).toMatchObject({ months_remaining: 3, required_monthly_cents: 30000 });
+    expect(goal).toMatchObject({ months_remaining: 4, required_monthly_cents: 22500 });
   });
 
   it("returns an empty list when there are no goals", async () => {
@@ -258,9 +407,9 @@ describe("PATCH /api/goals/:id", () => {
   it("updates targetCents and recomputes the rate on the next GET", async () => {
     const id = await createGoal({ name: "X", targetCents: 120000, targetDate: "2027-06-30" });
     await app.request(`/api/goals/${id}`, jsonReq("PATCH", { targetCents: 220000 }));
-    // ceil(220000 / 11) = ceil(20000) = 20000
+    // window Jul..Jun = 12 -> ceil(220000 / 12) = ceil(18333.33) = 18334
     const [goal] = await listGoals("2026-07");
-    expect(goal).toMatchObject({ target_cents: 220000, required_monthly_cents: 20000 });
+    expect(goal).toMatchObject({ target_cents: 220000, required_monthly_cents: 18334 });
   });
 
   it("clears the target date with an explicit null", async () => {
@@ -285,6 +434,7 @@ describe("PATCH /api/goals/:id", () => {
     ["invalid date", { targetDate: "2027-02-31" }],
     ["german date", { targetDate: "30.06.2027" }],
     ["no fields at all", {}],
+    ["an array body", [1, 2]],
   ])("rejects %s with 400 and changes nothing", async (_label, body) => {
     const id = await createGoal({ name: "Original", targetCents: 120000, targetDate: "2027-06-30" });
     const res = await app.request(`/api/goals/${id}`, jsonReq("PATCH", body));
