@@ -1,6 +1,6 @@
 # PLAN — Kassensturz
 
-**Aktuelle Phase: 3**
+**Aktuelle Phase: 3 — die letzte.** Phase 4 (Depot) hat Noah am 2026-07-17 gestrichen; mit Gate 3 ist Kassensturz fertig geplant. Alles Weitere steht unter „Später" und wird nur auf Noahs Ansage angefangen.
 
 ## Phase 1 — Datenkern (das Fundament)
 
@@ -51,17 +51,9 @@ Kontext: Noahs „Sparen/Depot"-Umbuchungen gehen real auf seine Kreditkarte (On
 
 **Stand 2026-07-17:** Gebaut, reviewt, QA grün (392 Tests: 310 Server + 82 Web). Das Review fand den Gate-Killer: das Rest-Fenster war exklusiv des laufenden Monats → 109,10 € statt handgerechneter 100,00 €. Korrigiert und als Entscheidung dokumentiert (decisions.md 2026-07-17): **Rest-Fenster = alle Monate von currentMonth bis Zielmonat ohne Zuweisung.** QA-Kern-Invariante bewiesen: „Wer die angezeigte Rate zahlt, erreicht das Ziel" (9 Konstellationen, Rate steigt nie, unteilbare Beträge landen exakt). Browser-verifiziert gegen Wegwerf-DB: Ziel „1.200 € bis Juni 2027" → „100,00 €/Monat, noch 12 offene Monate"; nach Zuweisung von 100 € bleibt die Rate bei 100,00 € (11 offene Monate); Was-wäre-wenn mit 150 € → Februar 2027. Echte DB unangetastet (542 Buchungen, 0 Ziele). **Gate wartet auf Noah.**
 
-## Phase 4 — Depot (FNZ)
-
-- [ ] `positions` / `trades` / `prices` aktivieren (Schema-Entwurf steht in docs/schema.md)
-- [ ] Import: erst echten FNZ-/Broker-CSV-Export anschauen, dann Parser — nicht raten
-- [ ] Kurs-Update: Entscheidung offen (manuell vs. Fetch) — Optionen recherchieren, in decisions.md festhalten
-- [ ] Gesamtvermögen: Konto + Depot in einer Kurve
-
-**Gate:** Depotwert in der App = Depotwert im Broker (± Kursstand des Tages).
-
 ## Später (nicht anfangen)
 
+- **Depot (FNZ) — von Noah am 2026-07-17 gestrichen, nicht gebaut.** Umfasste: `positions`/`trades`/`prices` (Entwurf steht weiter in docs/schema.md), FNZ-Import (Format nie angesehen — falls es je kommt: erst echten Export ansehen, dann Parser, nicht raten), Gesamtvermögens-Kurve. Die Kurs-Frage ist bereits entschieden und bleibt gültig, falls das Thema zurückkehrt (decisions.md 2026-07-17: kein externer Fetch).
 - FinTS/HBCI-Bankanbindung statt CSV
 - Count-Endpoint für den Unkategorisiert-Badge (UI lädt derzeit die volle Liste nur für die Anzahl)
 - Zuweisung für andere Monate als den laufenden (UI kann nur `currentMonth`). Achtung: Das Was-wäre-wenn ignoriert künftige Zuweisungen bewusst — sobald die UI sie anlegen kann, weicht die Projektion um einen Monat ab (api.md) und muss mitgezogen werden.

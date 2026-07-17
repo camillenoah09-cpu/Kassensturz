@@ -101,7 +101,10 @@ Semantik:
 
 Migration 004 ist rein additiv (nur CREATE TABLE/INDEX), also **ohne** `-- runner:foreign_keys=off`-Marker: es wird keine bestehende Tabelle neu gebaut.
 
-## Phase 4 — erst dann anlegen
+## Depot — GESTRICHEN (Noah, 2026-07-17), nie gebaut
+
+Der Entwurf bleibt als Notiz stehen, falls das Thema zurückkehrt — er ist **nicht** umgesetzt, es gibt keine Migration dafür. Wer ihn wiederbelebt: erst Noahs echten FNZ-Export ansehen, dann den Parser (PLAN.md „Später"), und die Kurs-Entscheidung von 2026-07-17 lesen (kein externer Fetch).
+
 - **positions**: isin, name, quantity_micro (INTEGER, Stück × 1 000 000 — Bruchstücke aus Sparplänen!), avg_cost_cents
 - **trades**: position_id, date, side ('buy'/'sell'), quantity_micro, price_cents, fees_cents
 - **prices**: isin, date, price_cents, source
