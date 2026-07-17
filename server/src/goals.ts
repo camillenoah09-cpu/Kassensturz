@@ -270,10 +270,9 @@ export function createGoalRoutes(db: Database): Hono {
       `INSERT INTO goal_allocations (goal_id, month, amount_cents) VALUES (?, ?, ?)
          ON CONFLICT(goal_id, month) DO UPDATE SET amount_cents = excluded.amount_cents`
     ).run(id, month, amountCents);
+    // same Allocation shape as the list endpoint: no goal_id, it is in the path
     const allocation = db
-      .prepare(
-        "SELECT id, goal_id, month, amount_cents FROM goal_allocations WHERE goal_id = ? AND month = ?"
-      )
+      .prepare("SELECT id, month, amount_cents FROM goal_allocations WHERE goal_id = ? AND month = ?")
       .get(id, month);
     return c.json({ allocation });
   });

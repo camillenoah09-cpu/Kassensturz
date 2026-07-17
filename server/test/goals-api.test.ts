@@ -469,12 +469,14 @@ describe("DELETE /api/goals/:id", () => {
 });
 
 describe("PUT /api/goals/:id/allocations/:month", () => {
-  it("creates an allocation", async () => {
+  it("creates an allocation in the Allocation shape documented in api.md", async () => {
     const id = await createGoal({ name: "X", targetCents: 120000 });
     const res = await allocate(id, "2026-07", 20000);
     expect(res.status).toBe(200);
+    // exactly the shape GET /api/goals nests under allocations[] — no goal_id,
+    // that one is already in the path
     expect(await res.json()).toEqual({
-      allocation: { id: 1, goal_id: id, month: "2026-07", amount_cents: 20000 },
+      allocation: { id: 1, month: "2026-07", amount_cents: 20000 },
     });
   });
 
