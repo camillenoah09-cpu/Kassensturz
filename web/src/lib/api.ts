@@ -134,6 +134,95 @@ export interface GoalView extends Goal {
   allocations: Allocation[]; // descending by month
 }
 
+// --- Agent (Phase 5, docs/api.md) -------------------------------------------
+// Amounts follow the summary convention again: signed integer cents, negative
+// = expense. `*_monthly_cents` are the exception and always positive — they are
+// rates to put aside, not movements (same reasoning as the goal amounts above).
+
+export interface AgentContextPreview {
+  schema_version: number;
+  month: string;
+  currency: string;
+  privacy_note: string;
+  totals: {
+    income_cents: number;
+    expense_cents: number;
+    transfer_cents: number;
+    uncategorized_cents: number;
+    uncategorized_count: number;
+    saldo_cents: number;
+    savings_rate: number | null;
+  };
+  categories: Array<{ name: string; kind: CategoryKind | null; sum_cents: number; count: number }>;
+  trend: Array<{ month: string; income_cents: number; expense_cents: number; saldo_cents: number }>;
+  /** Bookings the bank left without a counterparty — an aggregate, not a merchant. */
+  unnamed_outflow: { sum_cents: number; count: number };
+  top_counterparties: Array<{ name: string; sum_cents: number; count: number }>;
+  recurring: Array<{
+    name: string;
+    months_seen: number;
+    typical_cents: number;
+    latest_cents: number;
+    first_month: string;
+    last_month: string;
+  }>;
+  goals: Array<{
+    id: number;
+    name: string;
+    target_cents: number;
+    target_date: string | null;
+    saved_cents: number;
+    remaining_cents: number;
+    months_remaining: number | null;
+    required_monthly_cents: number | null;
+  }>;
+}
+
+export interface MonthReportBody {
+  headline: string;
+  findings: Array<{
+    title: string;
+    detail: string;
+    amount_cents: number | null;
+    category: string | null;
+  }>;
+  watch: Array<{ title: string; detail: string }>;
+  suggestions: Array<{ title: string; detail: string; monthly_cents: number | null }>;
+}
+
+export interface GoalPlanBody {
+  headline: string;
+  assessment: string;
+  feasible: boolean;
+  suggested_monthly_cents: number | null;
+  sources: Array<{ category: string; monthly_cents: number; rationale: string }>;
+  tips: Array<{ title: string; detail: string }>;
+  risks: string[];
+}
+
+interface AgentReportBase {
+  id: number;
+  subject: string;
+  context_month: string;
+  model: string;
+  /** Estimated equivalent cost in millionths of a USD — not a bill (subscription). */
+  cost_usd_micros: number;
+  created_at: string;
+  goal_name: string | null;
+}
+
+export interface MonthAgentReport extends AgentReportBase {
+  kind: "month";
+  body: MonthReportBody;
+}
+
+export interface GoalAgentReport extends AgentReportBase {
+  kind: "goal";
+  body: GoalPlanBody;
+}
+
+export type AgentReport = MonthAgentReport | GoalAgentReport;
+
 interface ApiError {
   error: string;
 }
@@ -332,4 +421,49 @@ export function putAllocation(
       body: JSON.stringify({ amountCents }),
     },
   );
+}
+
+// --- Agent (Phase 5) --------------------------------------------------------
+
+/** Which model the agent is pinned to — for display, makes no model call. */
+export function getAgentStatus(): Promise<{ model: string }> {
+  return request<{ model: string }>("/api/agent/status");
+}
+
+/**
+ * Exactly what would be sent for this month. Free and read-only — this is the
+ * preview that lets Noah check the privacy boundary BEFORE anything is sent.
+ */
+export function getAgentContext(month: string): Promise<AgentContextPreview> {
+  return request<AgentContextPreview>(
+    `/api/agent/context?month=${encodeURIComponent(month)}`,
+  );
+}
+
+/** Cached reports for a month. Never triggers a generation. */
+export function getAgentReports(currentMonth: string): Promise<AgentReport[]> {
+  return request<AgentReport[]>(
+    `/api/agent/reports?currentMonth=${encodeURIComponent(currentMonth)}`,
+  );
+}
+
+/** What was actually sent for an existing report — the audit trail. */
+export function getAgentReportContext(id: number): Promise<AgentContextPreview> {
+  return request<AgentContextPreview>(`/api/agent/reports/${id}/context`);
+}
+
+/**
+ * Generate (or regenerate) a report. This is the one call that costs quota,
+ * so it only ever runs from an explicit click.
+ */
+export function createAgentReport(
+  input:
+    | { kind: "month"; currentMonth: string }
+    | { kind: "goal"; goalId: number; currentMonth: string },
+): Promise<AgentReport> {
+  return request<AgentReport>("/api/agent/reports", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(input),
+  });
 }

@@ -1,12 +1,13 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { getTransactions } from "./lib/api";
+import { AgentView } from "./views/AgentView";
 import { DashboardView } from "./views/DashboardView";
 import { GoalsView } from "./views/GoalsView";
 import { ImportView } from "./views/ImportView";
 import { TransactionsView } from "./views/TransactionsView";
 import { UncategorizedView } from "./views/UncategorizedView";
 
-type View = "dashboard" | "goals" | "transactions" | "uncategorized" | "import";
+type View = "dashboard" | "goals" | "analyse" | "transactions" | "uncategorized" | "import";
 
 export function App() {
   // The dashboard answers "Wo steht der Monat?" and must be the first thing
@@ -54,6 +55,13 @@ export function App() {
           </button>
           <button
             type="button"
+            className={view === "analyse" ? "active" : ""}
+            onClick={() => setView("analyse")}
+          >
+            Analyse
+          </button>
+          <button
+            type="button"
             className={view === "transactions" ? "active" : ""}
             onClick={() => setView("transactions")}
           >
@@ -83,6 +91,7 @@ export function App() {
         <DashboardView onGoToUncategorized={() => setView("uncategorized")} />
       )}
       {view === "goals" && <GoalsView />}
+      {view === "analyse" && <AgentView />}
       {view === "import" && <ImportView onDataChanged={refreshUncatCount} />}
       {view === "transactions" && (
         <TransactionsView onDataChanged={refreshUncatCount} />

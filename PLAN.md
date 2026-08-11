@@ -1,6 +1,6 @@
 # PLAN — Kassensturz
 
-**Aktuelle Phase: 3 — die letzte.** Phase 4 (Depot) hat Noah am 2026-07-17 gestrichen; mit Gate 3 ist Kassensturz fertig geplant. Alles Weitere steht unter „Später" und wird nur auf Noahs Ansage angefangen.
+**Aktuelle Phase: 6 — Öffentlicher Demo-Deploy.** Phase 4 (Depot) hat Noah am 2026-07-17 gestrichen. Phase 3 (Sparziele) ist gebaut und wartet weiter auf Noahs Gate. Phase 5 (KI-Agent) hat Noah am 2026-08-10 beauftragt und läuft seit 2026-08-11 echt. Phase 6 hat Noah am 2026-08-11 beauftragt, fürs Praktikums-Portfolio — sie setzt bewusst noch eine zweite Ausnahme (echter API-Key statt Abo, öffentlich erreichbar) mit derselben engen Begründungspflicht wie Phase 5 (decisions.md).
 
 ## Phase 1 — Datenkern (das Fundament)
 
@@ -51,6 +51,47 @@ Kontext: Noahs „Sparen/Depot"-Umbuchungen gehen real auf seine Kreditkarte (On
 
 **Stand 2026-07-17:** Gebaut, reviewt, QA grün (392 Tests: 310 Server + 82 Web). Das Review fand den Gate-Killer: das Rest-Fenster war exklusiv des laufenden Monats → 109,10 € statt handgerechneter 100,00 €. Korrigiert und als Entscheidung dokumentiert (decisions.md 2026-07-17): **Rest-Fenster = alle Monate von currentMonth bis Zielmonat ohne Zuweisung.** QA-Kern-Invariante bewiesen: „Wer die angezeigte Rate zahlt, erreicht das Ziel" (9 Konstellationen, Rate steigt nie, unteilbare Beträge landen exakt). Browser-verifiziert gegen Wegwerf-DB: Ziel „1.200 € bis Juni 2027" → „100,00 €/Monat, noch 12 offene Monate"; nach Zuweisung von 100 € bleibt die Rate bei 100,00 € (11 offene Monate); Was-wäre-wenn mit 150 € → Februar 2027. Echte DB unangetastet (542 Buchungen, 0 Ziele). **Gate wartet auf Noah.**
 
+## Phase 5 — KI-Agent (Analyse & Sparpläne)
+
+Von Noah am 2026-08-10 beauftragt, mit vier bewussten Entscheidungen: Sonnet 5 über sein **Claude-Abo** (kein API-Key, kein Secret im Projekt), Datengrenze **Aggregate + Empfängernamen** (keine Verwendungszwecke/IBANs), **Report auf Knopfdruck** statt Chat, und **read-only** — der Agent schlägt vor, geschrieben wird per Klick über die bestehende Goals-API.
+
+- [x] Migration 005 `agent_reports` (additiv), Upsert-Schlüssel `(kind, subject, context_month)`
+- [x] `server/src/agent/context.ts` — die einzige Stelle, an der Daten den Mac verlassen; Redaktion vor der Gruppierung, damit Abos mit wechselnder Kundennummer als ein Vertrag erkannt werden
+- [x] `client.ts` — Agent SDK abgeriegelt: `tools: []`, `settingSources: []`, `maxTurns: 1`, `permissionMode: 'dontAsk'`, `cwd` = Temp, `ANTHROPIC_API_KEY` aus der Subprozess-Umgebung entfernt
+- [x] JSON-Schema-Antwort + eigene Validierung vor dem Speichern (Schema ist eine Anweisung ans Modell, keine Garantie von ihm)
+- [x] Analyse-View mit Privacy-Vorschau, `GET /api/agent/reports/:id/context` als Audit-Spur
+- [x] 38 neue Tests (348 Server + 82 Web = 430 gesamt, alle grün)
+
+**Gate:** Noah meldet sich neu an, klickt „Analysieren" für einen echten Monat — und die Analyse nennt eine Zahl, die er selbst nachvollziehen kann, ohne dass ein Verwendungszweck oder eine IBAN in der Vorschau auftaucht.
+
+**Stand 2026-08-10:** Gebaut, typgeprüft, 430 Tests grün. Browser-verifiziert gegen eine Wegwerf-DB (`kassensturz-verify`, Ports 3179/5174): Privacy-Grenze am laufenden Server geprüft (kein Verwendungszweck, keine IBAN, kein Kontoname, kein Buchungstag in der Nutzlast), Empfänger-Zusammenführung bestätigt (drei Spotify-Schreibweisen → ein Vertrag, Preiserhöhung 9,99 → 11,99 erkannt), Sparziel-Rate handnachgerechnet (1.200 € bis Juni ab Juli = 100,00 €/Monat, 12 offene Monate). Migration 005 ist auf der echten DB gelaufen (2026-08-10T20:01:04Z), 646 Buchungen unverändert.
+
+**Stand 2026-08-11: erster echter Bericht erzeugt.** Nach Noahs Neuanmeldung lief die Analyse für August 2026 gegen die echte DB durch (~0,43 USD Äquivalent, in `agent_reports` gespeichert). Zahlen stichprobenweise nachgerechnet und korrekt: Saldo +442,84 € (610,00 − 167,16), Juli-Minus −318,11 €, Freizeit 81 % der Ausgaben, Sparquote 72,6 %. Vorzeichen, Deutsch und Design-Regeln eingehalten. Der 503-Pfad bei abgelaufener Anmeldung war vorher live verifiziert.
+
+**Zwei Defekte, die erst echte Daten zeigten — beide gefixt:**
+1. **75 von 106 Juli-Buchungen haben kein Empfängerfeld** (VR-Bank-Kreditkarte). Unter einem Sammelnamen führten sie die Empfängerliste an *und* qualifizierten sich als wiederkehrender Vertrag über ~379 €/Monat — ein Händler, den es nicht gibt, der die echten verdrängte. Jetzt eigenes Feld `unnamed_outflow`, aus Empfängern und Wiederkehrern ausgeschlossen, in den Summen weiterhin enthalten (4 neue Tests).
+2. **Empfänger-Zahlen zählen alle Abflüsse inkl. Umbuchungen, `expense_cents` nur echte Ausgaben** — die beiden ergänzen sich nicht. Ohne Hinweis hätte das Modell aus der Differenz etwas Falsches gefolgert; steht jetzt als Regel im Prompt. Der erste echte Bericht hat die Unterscheidung korrekt gezogen.
+
+Dazu eine Prompt-Politur: interne englische Feldnamen dürfen nicht in deutschem UI-Text landen (der erste Bericht schrieb „Unnamed-Outflow-Buchungen").
+
+**Offen für das Gate:** ein echtes Sparziel. `goals` hat weiter 0 Zeilen, damit ist die Sparplan-Hälfte des Agenten noch nie gelaufen — und Gate 3 aus Phase 3 ebenfalls offen.
+
+## Phase 6 — Öffentlicher Demo-Deploy
+
+Von Noah am 2026-08-11 beauftragt: die App öffentlich für sein Praktikums-Portfolio zeigen, mit einem echten `@anthropic-ai/sdk`-Pfad statt des Abo-Wegs (er wollte „mit der Claude API" werben können — der Subprocess-Weg aus Phase 5 ist das technisch nicht). Drei bewusste Entscheidungen, ausführlich in decisions.md 2026-08-11: nur Fake-Daten (nie die echte DB — physisch unmöglich, da `data/` gitignored), zweiter Agent-Pfad über echten API-Key nur im Deploy (erstes Secret des Projekts, Noahs Mac setzt es nie), Tageslimit für echte Aufrufe.
+
+- [x] Migration 006 `agent_call_log` (additiv) — Aufruf-Protokoll fürs Tageslimit, getrennt von `agent_reports` weil Upsert Zeilen unterzählen würde
+- [x] `server/src/agent/client.ts` zweigeteilt: `runViaApiKey()` (echte Anthropic-API, `output_config.format: json_schema`) vs. `runViaSubscription()` (Phase-5-Abo-Weg unverändert) — Auswahl allein über `ANTHROPIC_API_KEY` gesetzt/nicht gesetzt
+- [x] Tageslimit in `routes.ts`, nur im API-Key-Modus scharf (Noahs Abo-Nutzung nie eingeschränkt)
+- [x] `server/src/demoSeed.ts` — sechs Monate Fake-Daten, ein Sparziel, zwei handgeschriebene Berichte mit Zahlen, die aus einem echten `buildAgentContext()`-Aufruf gelesen sind (nicht geraten)
+- [x] `index.ts`: `process.chdir(ROOT_DIR)`, `HOST`-Env-Var, statisches Ausliefern von `web/dist` bei vorhandenem Build (auto-erkannt, kein Flag)
+- [x] `railway.json`, `docs/deploy.md` — Env-Var-Tabelle und die Schritte, die nur Noah selbst machen kann (Account, GitHub-Verknüpfung, API-Key)
+- [x] 17 neue Tests (367 Server + 82 Web = 449 gesamt, alle grün)
+
+**Zwei Fehler, die erst ein echter Testlauf des Produktionspfads zeigte — beide gefixt** (Details in decisions.md): ein SPA-Fallback fing versehentlich `/api/*`-Tippfehler ab und lieferte 200 statt 404; der vorbereitete Sparplan-Text behauptete eine Zahlenbeziehung („passt genau"), die in den tatsächlichen Demo-Daten nicht stimmte (150 € ≠ 270 €).
+
+**Stand 2026-08-11:** Code fertig, typgeprüft, 449 Tests grün. Lokal Ende-zu-Ende gegen den echten Aufrufpfad (`npm run start -w server`, nicht nur direktes `tsx`) verifiziert: statisches Ausliefern, `HOST`-Bind, Demo-Seed, 404-Ehrlichkeit, Sparplan-Zahlenkonsistenz. **Noch nicht deployed** — die verbleibenden Schritte (Railway-Account, API-Key erzeugen, Repo verknüpfen) kann nur Noah selbst machen, siehe docs/deploy.md.
+
 ## Später (nicht anfangen)
 
 - **Depot (FNZ) — von Noah am 2026-07-17 gestrichen, nicht gebaut.** Umfasste: `positions`/`trades`/`prices` (Entwurf steht weiter in docs/schema.md), FNZ-Import (Format nie angesehen — falls es je kommt: erst echten Export ansehen, dann Parser, nicht raten), Gesamtvermögens-Kurve. Die Kurs-Frage ist bereits entschieden und bleibt gültig, falls das Thema zurückkehrt (decisions.md 2026-07-17: kein externer Fetch).
@@ -58,7 +99,7 @@ Kontext: Noahs „Sparen/Depot"-Umbuchungen gehen real auf seine Kreditkarte (On
 - Count-Endpoint für den Unkategorisiert-Badge (UI lädt derzeit die volle Liste nur für die Anzahl)
 - Zuweisung für andere Monate als den laufenden (UI kann nur `currentMonth`). Achtung: Das Was-wäre-wenn ignoriert künftige Zuweisungen bewusst — sobald die UI sie anlegen kann, weicht die Projektion um einen Monat ab (api.md) und muss mitgezogen werden.
 - Budgets pro Kategorie mit Warnschwellen
-- KI-Fallback für die Unkategorisiert-Queue
+- KI-Fallback für die Unkategorisiert-Queue. **Achtung:** CLAUDE.md Regel 5 schließt KI-Kategorisierung weiterhin aus — Phase 5 hat daran nichts geändert, der Agent analysiert und berät nur. Wer das hier anfängt, ändert erst die Regel (mit Begründung in decisions.md), dann den Code.
 - Monatsreport-Export (PDF/CSV)
 - Tauri-Wrapper als native Mac-App
 

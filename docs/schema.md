@@ -101,6 +101,38 @@ Semantik:
 
 Migration 004 ist rein additiv (nur CREATE TABLE/INDEX), also **ohne** `-- runner:foreign_keys=off`-Marker: es wird keine bestehende Tabelle neu gebaut.
 
+## agent_reports (Phase 5 — umgesetzt in Migration 005, 2026-08-10)
+Zwischenspeicher für die Berichte des KI-Agenten. Ein Bericht ist ein **Zustand pro (Art, Gegenstand, Kontextmonat)**, kein Verlauf: „Analyse für Juli 2026" gibt es genau einmal, ein Neu-Erzeugen überschreibt sie per Upsert. Grund: jede Erzeugung kostet Abo-Kontingent, und niemand hat je gefragt „was stand da vorher?" — dieselbe Abwägung wie bei `goal_allocations`.
+
+| Spalte | Typ | Notiz |
+|---|---|---|
+| id | INTEGER PK | |
+| kind | TEXT NOT NULL | CHECK: 'month' / 'goal' |
+| subject | TEXT NOT NULL | bei kind='month' der Monat `YYYY-MM`, bei kind='goal' die `goals.id` als Text. **Bewusst kein FK** — siehe unten |
+| context_month | TEXT NOT NULL | Monat, gegen den gerechnet wurde. CHECK: `GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]'` |
+| body_json | TEXT NOT NULL | Die Antwort des Modells, validiert gegen das JSON-Schema aus `server/src/agent/schemas.ts` |
+| context_json | TEXT NOT NULL | **Exakt die Nutzlast, die den Mac verlassen hat.** Kein Debug-Feld, sondern die Prüfbarkeit der Privacy-Zusage: Noah kann jederzeit nachlesen, was gesendet wurde |
+| model | TEXT NOT NULL | z. B. 'claude-sonnet-5' — ein Bericht ist nur im Kontext seines Modells zu lesen |
+| cost_usd_micros | INTEGER NOT NULL DEFAULT 0 | Geschätzte Äquivalenzkosten in Millionstel USD. **Kein Geldbetrag im Sinn von Regel 1** (nicht EUR, keine Buchung, wird nie verrechnet) — Integer trotzdem, weil Float-Cent-Drift auch bei Schätzungen nichts zu suchen hat. Läuft über Noahs Abo, ist also keine echte Rechnung |
+| created_at | TEXT NOT NULL | DEFAULT strftime('%Y-%m-%dT%H:%M:%SZ','now') |
+
+Index: UNIQUE `idx_agent_reports_kind_subject_month(kind, subject, context_month)` — trägt den Upsert und deckt als Präfix die Suche nach `kind` ab.
+
+Semantik:
+- **`subject` ist bewusst TEXT ohne FK**, obwohl es bei `kind='goal'` eine `goals.id` enthält. Ein FK ginge nur mit zwei Spalten (eine pro Art), von denen immer eine NULL wäre — das erkauft Referenzintegrität mit einem Schema, das den Normalfall verzerrt. Preis, bewusst akzeptiert: löscht Noah ein Sparziel, bleibt sein Bericht verwaist. Die API filtert solche Berichte beim Lesen heraus (LEFT JOIN auf goals), sie sind also unsichtbar, nicht falsch.
+- **`context_month` ist Teil des Schlüssels**, nicht nur Metadatum: derselbe Sparplan im August gerechnet ist ein anderer Bericht als im Juli (andere Restmonate, andere Rate). Ohne den Monat im Schlüssel würde ein August-Klick still die Juli-Analyse überschreiben.
+- Migration 005 ist rein additiv (nur CREATE TABLE/INDEX), also **ohne** `-- runner:foreign_keys=off`-Marker.
+
+## agent_call_log (Phase 6 — umgesetzt in Migration 006, 2026-08-11)
+Insert-only-Protokoll jedes **tatsächlichen** Modellaufrufs — Grundlage für das Tagesbudget im öffentlichen Demo-Deploy.
+
+| Spalte | Typ | Notiz |
+|---|---|---|
+| id | INTEGER PK | |
+| created_at | TEXT NOT NULL | DEFAULT strftime('%Y-%m-%dT%H:%M:%SZ','now') |
+
+Warum getrennt von `agent_reports`: Berichte werden per Upsert überschrieben (decisions.md 2026-08-10) — ein zweites „Neu erzeugen" für denselben Monat legt keine neue Zeile an, kostet aber einen echten Aufruf. Ein Zeilenzählen in `agent_reports` würde das Tagesbudget also unterzählen. Diese Tabelle zählt Aufrufe, nicht Berichte. Relevant erst, seit ein Aufruf echtes Geld kosten kann (decisions.md 2026-08-11: der öffentliche Demo-Deploy zahlt per Token über einen API-Key, nicht über ein Abo).
+
 ## Depot — GESTRICHEN (Noah, 2026-07-17), nie gebaut
 
 Der Entwurf bleibt als Notiz stehen, falls das Thema zurückkehrt — er ist **nicht** umgesetzt, es gibt keine Migration dafür. Wer ihn wiederbelebt: erst Noahs echten FNZ-Export ansehen, dann den Parser (PLAN.md „Später"), und die Kurs-Entscheidung von 2026-07-17 lesen (kein externer Fetch).

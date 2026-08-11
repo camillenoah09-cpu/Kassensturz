@@ -6,6 +6,16 @@
       "runtimeExecutable": "npm",
       "runtimeArgs": ["run", "dev"],
       "port": 5173
+    },
+    {
+      "//": "Isolated run against a THROWAWAY database on ports 3179/5174 — never touches data/kassensturz.db. Seed the file first (see decisions.md 2026-07-16, KASSENSTURZ_DB).",
+      "name": "kassensturz-verify",
+      "runtimeExecutable": "sh",
+      "runtimeArgs": [
+        "-c",
+        "KASSENSTURZ_DB=/tmp/kassensturz-verify.db PORT=3179 KASSENSTURZ_API_PORT=3179 npx concurrently -k 'npm run dev -w server' 'npm run dev -w web -- --port 5174 --strictPort'"
+      ],
+      "port": 5174
     }
   ]
 }

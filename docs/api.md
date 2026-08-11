@@ -343,3 +343,73 @@ Wichtig dabei:
 - **`months_remaining === 0 && remaining_cents > 0`** → `required_monthly_cents` ist `null`. Es gibt keine Monatsrate mehr, weil kein offener Monat übrig ist. **Statt einer Rate den `remaining_cents` zeigen** („noch X € offen"), bei `overdue: true` zusätzlich als überfällig markieren. Nie „—" allein: der Restbetrag ist die einzige Zahl, die hier noch etwas aussagt.
 - `months_remaining === null` (kein `target_date`) → weder Rate noch Restmonate anzeigen; `progress` und `remaining_cents` funktionieren trotzdem.
 - `progress` kann `> 1` sein (übersparte Ziele) — Fortschrittsbalken clampen, den Prozentwert ruhig ehrlich zeigen.
+
+## KI-Agent (Phase 5)
+
+Vier Endpoints. Genau einer davon kostet Abo-Kontingent (`POST /api/agent/reports`) — die anderen drei sind lesend und gratis. Das ist Absicht: die Vorschau muss man ansehen können, ohne dafür zu bezahlen.
+
+**Beträge** folgen wieder der Aggregations-Konvention: vorzeichenbehaftete Integer-Cent, negativ = Ausgabe. Ausnahme sind `monthly_cents` und `suggested_monthly_cents` — Raten sind Beträge, keine Bewegungen, und deshalb positiv (dieselbe Ausnahme wie bei den Sparzielen).
+
+### GET /api/agent/context?month=YYYY-MM
+
+Die **Privacy-Vorschau**: exakt die Nutzlast, die bei einer Analyse gesendet würde. Kein Modellaufruf.
+
+Enthält: `totals`, `categories`, `trend` (6 Monate), `unnamed_outflow`, `top_counterparties` (max. 15, nur Abflüsse), `recurring` (Empfänger in ≥ 3 der letzten 6 Monate), `goals`.
+
+**`unnamed_outflow`** fasst die Buchungen zusammen, bei denen die Bank kein Empfängerfeld gefüllt hat — bei Noahs Kreditkarte sind das 75 von 106 Juli-Buchungen. Sie stehen bewusst **nicht** in `top_counterparties` und **nicht** in `recurring`: unter einem Sammelnamen führten sie die Empfängerliste an und qualifizierten sich als wiederkehrender Vertrag über ~379 €/Monat — ein Händler, den es nicht gibt, der die echten aus der Liste verdrängt. Das Geld zählt weiter in den Summen, nur der Name fehlt.
+
+**Achtung beim Lesen:** Empfänger-Zahlen (`top_counterparties`, `recurring`, `unnamed_outflow`) zählen *alle* Abflüsse inklusive Umbuchungen, `expense_cents` nur echte Ausgaben. Die beiden ergänzen sich nicht zur selben Summe — der Prompt weist das Modell ausdrücklich darauf hin. Enthält **nicht**: Verwendungszwecke, IBANs, Kontonamen, Buchungstage, Transaktions-IDs — Begründung in decisions.md 2026-08-10.
+
+Empfängernamen sind vor der Gruppierung redigiert (IBANs, Ziffernfolgen ≥ 6). Das ist nicht nur Kosmetik: zwei Rohschreibweisen mit unterschiedlicher Kundennummer werden dadurch **ein** wiederkehrender Eintrag statt zweier Einmalzahlungen.
+
+`400` bei fehlendem oder unpassendem `month`.
+
+### GET /api/agent/reports?currentMonth=YYYY-MM
+
+Die zwischengespeicherten Berichte dieses Monats. Löst nie eine Erzeugung aus.
+
+Jeder Eintrag: `{ id, kind, subject, context_month, model, cost_usd_micros, created_at, goal_name, body }`. `body` ist bei `kind: 'month'` ein Monatsbericht, bei `kind: 'goal'` ein Sparplan (Felder siehe unten).
+
+Berichte zu gelöschten Sparzielen werden **herausgefiltert**, nicht gelöscht — die Zeile bleibt in der DB (kein FK, siehe schema.md), taucht aber nicht mehr auf.
+
+`cost_usd_micros` sind Millionstel USD und eine **Schätzung der Äquivalenzkosten**, keine Rechnung: der Agent läuft über Noahs Abo. Die UI muss das so benennen.
+
+### GET /api/agent/reports/:id/context
+
+Was für diesen Bericht **tatsächlich** gesendet wurde. Die Vorschau zeigt die Zukunft, dieser Endpoint die Vergangenheit — zusammen machen sie die Privacy-Zusage prüfbar statt glaubwürdig.
+
+`404`, wenn es den Bericht nicht gibt.
+
+### POST /api/agent/reports
+
+Body: `{ kind: 'month', currentMonth }` oder `{ kind: 'goal', goalId, currentMonth }`.
+
+`subject` wird **serverseitig abgeleitet**, nie vom Client übernommen: ein Monatsbericht, dessen `subject` nicht zu seinem `context_month` passt, wäre still falsch.
+
+Antwort `201` mit demselben Objekt wie in der Liste. Wiederholtes Erzeugen ist ein **Upsert** auf `(kind, subject, context_month)` — kein zweiter Eintrag, sondern ein ersetzter.
+
+Statuscodes, und warum sie sich unterscheiden:
+
+| Code | Wann | Was die UI tun soll |
+|---|---|---|
+| `400` | ungültiges `kind`/`currentMonth`, oder **Monat ohne Buchungen** | Meldung zeigen; im leeren Monat gibt es nichts zu analysieren, und ein Aufruf dafür wäre verbranntes Kontingent |
+| `404` | `goalId` existiert nicht | Liste neu laden |
+| `502` | Das Modell hat off-contract geantwortet | „Neu erzeugen" anbieten. Es wurde **nichts** gespeichert |
+| `503` | Anmeldung abgelaufen **oder** Agent nicht erreichbar | Die Fehlermeldung ist handlungsanweisend (`claude` starten, neu anmelden) — wörtlich anzeigen |
+| `504` | Zeitüberschreitung (120 s) | „Neu erzeugen" anbieten |
+
+Ein abgelaufener Login als `500` wäre die schlechteste Variante: Noah würde Logs lesen, statt sich anzumelden.
+
+### GET /api/agent/status
+
+`{ model }` — welches Modell die UI benennen soll, ohne einen Aufruf zu machen.
+
+### Berichts-Felder
+
+**Monatsbericht** (`kind: 'month'`): `headline`, `findings[] { title, detail, amount_cents|null, category|null }`, `watch[] { title, detail }`, `suggestions[] { title, detail, monthly_cents|null }`.
+
+**Sparplan** (`kind: 'goal'`): `headline`, `assessment`, `feasible`, `suggested_monthly_cents|null`, `sources[] { category, monthly_cents, rationale }`, `tips[] { title, detail }`, `risks[]`.
+
+`null` heißt „hier passt keine Zahl", nie `0`. Jede Zahl ist vor dem Speichern gegen `Number.isSafeInteger` geprüft — ein Modell, das `1e20` antwortet, bekommt `502` und schreibt nichts (sonst würde SQLite die Spalte als `real` führen und jede spätere Summe wäre Float-Arithmetik).
+
+**Der Agent schreibt nie in die Finanzdaten.** Vorschläge sind Text; angelegt wird über die bestehenden Sparziel-Endpoints, per Klick.

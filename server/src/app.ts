@@ -8,6 +8,7 @@ import { applyRulesToUncategorized, isRegexPattern } from "./rules/engine";
 import { MONTH_FILTER_SQL, MONTH_RE } from "./lib/months";
 import { createSummaryRoutes } from "./summary";
 import { createGoalRoutes } from "./goals";
+import { createAgentRoutes } from "./agent/routes";
 
 const ACCOUNT_TYPES = new Set(["giro", "depot", "cash", "credit"]);
 const CATEGORY_KINDS = new Set(["income", "expense", "transfer"]);
@@ -42,6 +43,10 @@ export function createApp(db: Database): Hono {
   // --- goals (Phase 3 savings goals, see src/goals.ts) -----------------------
 
   app.route("/api/goals", createGoalRoutes(db));
+
+  // --- agent (Phase 5 AI analysis, see src/agent/) ---------------------------
+
+  app.route("/api/agent", createAgentRoutes(db));
 
   // --- accounts -------------------------------------------------------------
 
