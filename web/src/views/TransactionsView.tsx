@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { ArrowDown, ArrowUp, ChevronLeft, ChevronRight } from "lucide-react";
 import { CategoryOptions } from "../components/CategoryOptions";
 import type { Category, Transaction } from "../lib/api";
 import {
@@ -105,7 +106,7 @@ export function TransactionsView({ onDataChanged }: Props) {
           disabled={allMonths}
           aria-label="Vorheriger Monat"
         >
-          ‹
+          <ChevronLeft size={16} strokeWidth={1.5} />
         </button>
         <span className="month">{allMonths ? "Alle" : monthLabel(month)}</span>
         <button
@@ -115,7 +116,7 @@ export function TransactionsView({ onDataChanged }: Props) {
           disabled={allMonths}
           aria-label="Nächster Monat"
         >
-          ›
+          <ChevronRight size={16} strokeWidth={1.5} />
         </button>
         <button
           type="button"
@@ -147,6 +148,7 @@ export function TransactionsView({ onDataChanged }: Props) {
       )}
 
       {state.status === "ready" && state.rows.length > 0 && (
+        <div className="card">
         <table>
           <thead>
             <tr>
@@ -207,15 +209,23 @@ export function TransactionsView({ onDataChanged }: Props) {
                     </button>
                   )}
                 </td>
-                <td
-                  className={`amount ${t.amount_cents < 0 ? "neg" : "pos"}`}
-                >
-                  {formatCents(t.amount_cents)}
+                <td className="amount">
+                  <span
+                    className={`amount-value ${t.amount_cents < 0 ? "neg" : "pos"}`}
+                  >
+                    {t.amount_cents < 0 ? (
+                      <ArrowDown size={14} strokeWidth={2} />
+                    ) : (
+                      <ArrowUp size={14} strokeWidth={2} />
+                    )}
+                    {formatCents(t.amount_cents)}
+                  </span>
                 </td>
               </tr>
             ))}
           </tbody>
         </table>
+        </div>
       )}
     </section>
   );

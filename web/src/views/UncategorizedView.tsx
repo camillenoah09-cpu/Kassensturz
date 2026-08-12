@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { ArrowDown, ArrowUp } from "lucide-react";
 import { CategoryOptions, KIND_LABEL } from "../components/CategoryOptions";
 import type { Category, CategoryKind, RuleField, Transaction } from "../lib/api";
 import {
@@ -205,34 +206,36 @@ export function UncategorizedView({ onDataChanged }: Props) {
           nach dem nächsten Import, falls keine Regel greift.
         </p>
       ) : (
-        <table>
-          <thead>
-            <tr>
-              <th>Datum</th>
-              <th>Gegenpartei</th>
-              <th>Verwendungszweck</th>
-              <th className="amount">Betrag</th>
-              <th>Kategorie zuweisen</th>
-              <th></th>
-            </tr>
-          </thead>
-          <tbody>
-            {state.rows.map((t) => (
-              <RowWithForm
-                key={t.id}
-                transaction={t}
-                categories={cats}
-                busy={busy}
-                draft={draft?.transactionId === t.id ? draft : null}
-                onAssign={(categoryId) => void assignCategory(t.id, categoryId)}
-                onOpenRuleForm={() => openRuleForm(t)}
-                onCloseRuleForm={() => setDraft(null)}
-                onDraftChange={setDraft}
-                onSubmitRule={submitRule}
-              />
-            ))}
-          </tbody>
-        </table>
+        <div className="card">
+          <table>
+            <thead>
+              <tr>
+                <th>Datum</th>
+                <th>Gegenpartei</th>
+                <th>Verwendungszweck</th>
+                <th className="amount">Betrag</th>
+                <th>Kategorie zuweisen</th>
+                <th></th>
+              </tr>
+            </thead>
+            <tbody>
+              {state.rows.map((t) => (
+                <RowWithForm
+                  key={t.id}
+                  transaction={t}
+                  categories={cats}
+                  busy={busy}
+                  draft={draft?.transactionId === t.id ? draft : null}
+                  onAssign={(categoryId) => void assignCategory(t.id, categoryId)}
+                  onOpenRuleForm={() => openRuleForm(t)}
+                  onCloseRuleForm={() => setDraft(null)}
+                  onDraftChange={setDraft}
+                  onSubmitRule={submitRule}
+                />
+              ))}
+            </tbody>
+          </table>
+        </div>
       )}
     </section>
   );
@@ -302,7 +305,7 @@ function NewCategoryForm({
         </div>
         <button
           type="submit"
-          className="action"
+          className="btn-primary"
           disabled={busy || name.trim() === ""}
         >
           {busy ? "Lege an …" : "Kategorie anlegen"}
@@ -349,8 +352,15 @@ function RowWithForm({
         <td className="purpose" title={t.purpose ?? ""}>
           {t.purpose ?? "—"}
         </td>
-        <td className={`amount ${t.amount_cents < 0 ? "neg" : "pos"}`}>
-          {formatCents(t.amount_cents)}
+        <td className="amount">
+          <span className={`amount-value ${t.amount_cents < 0 ? "neg" : "pos"}`}>
+            {t.amount_cents < 0 ? (
+              <ArrowDown size={14} strokeWidth={2} />
+            ) : (
+              <ArrowUp size={14} strokeWidth={2} />
+            )}
+            {formatCents(t.amount_cents)}
+          </span>
         </td>
         <td>
           <select
@@ -427,7 +437,7 @@ function RowWithForm({
               </div>
               <button
                 type="submit"
-                className="action"
+                className="btn-primary"
                 disabled={
                   busy ||
                   draft.categoryId === "" ||

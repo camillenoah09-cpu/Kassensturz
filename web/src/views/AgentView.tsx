@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { ArrowDown, ArrowUp, ChevronLeft, ChevronRight } from "lucide-react";
 import {
   createAgentReport,
   getAgentContext,
@@ -50,6 +51,13 @@ function formatCost(micros: number): string {
 function reportMeta(report: AgentReport): string {
   const stamp = report.created_at.slice(0, 16).replace("T", " ");
   return `${stamp} UTC · ${report.model} · ${formatCost(report.cost_usd_micros)}`;
+}
+
+/** Small sign arrow, ≤14px, colored via currentColor from the parent's pos/neg class. */
+function SignArrow({ cents }: { cents: number }) {
+  if (cents > 0) return <ArrowUp size={14} strokeWidth={2} />;
+  if (cents < 0) return <ArrowDown size={14} strokeWidth={2} />;
+  return null;
 }
 
 export function AgentView() {
@@ -135,7 +143,7 @@ export function AgentView() {
           onClick={() => setMonth((m) => shiftMonth(m, -1))}
           aria-label="Vorheriger Monat"
         >
-          ‹
+          <ChevronLeft size={16} strokeWidth={1.5} />
         </button>
         <span className="dash-period">{monthLabel(month)}</span>
         <button
@@ -144,7 +152,7 @@ export function AgentView() {
           onClick={() => setMonth((m) => shiftMonth(m, 1))}
           aria-label="Nächster Monat"
         >
-          ›
+          <ChevronRight size={16} strokeWidth={1.5} />
         </button>
       </div>
 
@@ -196,7 +204,7 @@ function PayloadNotice({
   onToggle: () => void;
 }) {
   return (
-    <div className="agent-notice">
+    <div className="card agent-notice">
       <p>
         Gesendet werden Summen, Kategorien, Empfängernamen und Sparziel-Zahlen —{" "}
         <strong>keine Verwendungszwecke, IBANs oder Kontonamen</strong>.
@@ -238,10 +246,15 @@ function MonthSection({
   onGenerate: () => void;
 }) {
   return (
-    <div className="agent-block">
+    <div className="card agent-block">
       <div className="agent-block-head">
         <h3>Analyse {monthLabel(month)}</h3>
-        <button type="button" onClick={onGenerate} disabled={disabled}>
+        <button
+          type="button"
+          className="btn-primary"
+          onClick={onGenerate}
+          disabled={disabled}
+        >
           {busy ? "Analysiere …" : report === null ? "Analysieren" : "Neu erzeugen"}
         </button>
       </div>
@@ -262,7 +275,10 @@ function MonthSection({
                   <li key={i}>
                     <span className="agent-item-title">{f.title}</span>
                     {f.amount_cents !== null && (
-                      <span className={`agent-item-amount ${amountClass(f.amount_cents)}`}>
+                      <span
+                        className={`agent-item-amount amount-value ${amountClass(f.amount_cents)}`}
+                      >
+                        <SignArrow cents={f.amount_cents} />
                         {formatCents(f.amount_cents)}
                       </span>
                     )}
@@ -328,7 +344,7 @@ function GoalSection({
 }) {
   if (context.goals.length === 0) {
     return (
-      <div className="agent-block">
+      <div className="card agent-block">
         <div className="agent-block-head">
           <h3>Sparpläne</h3>
         </div>
@@ -341,7 +357,7 @@ function GoalSection({
   }
 
   return (
-    <div className="agent-block">
+    <div className="card agent-block">
       <div className="agent-block-head">
         <h3>Sparpläne</h3>
       </div>
@@ -351,9 +367,10 @@ function GoalSection({
         return (
           <div key={goal.id} className="agent-goal">
             <div className="agent-block-head">
-              <h4>{goal.name}</h4>
+              <h4 className="agent-goal-name">{goal.name}</h4>
               <button
                 type="button"
+                className="btn-primary"
                 onClick={() => onGenerate(goal.id)}
                 disabled={busy !== null}
               >
@@ -439,7 +456,8 @@ function GoalSection({
       })}
       <p className="agent-meta">
         Überschuss {monthLabel(context.month)}:{" "}
-        <span className={amountClass(context.totals.saldo_cents)}>
+        <span className={`amount-value ${amountClass(context.totals.saldo_cents)}`}>
+          <SignArrow cents={context.totals.saldo_cents} />
           {formatCents(context.totals.saldo_cents)}
         </span>{" "}
         · Sparquote {formatSavingsRate(context.totals.savings_rate)}
