@@ -1,174 +1,347 @@
-/* Kassensturz — calm, dense, numbers first. Dark mode is the default.
-   Red/green are reserved for amounts; everything else stays neutral. */
-
-:root {
-  color-scheme: dark;
-  --bg: #16181d;
-  --bg-raised: #1d2026;
-  --bg-hover: #23262d;
-  --border: #2e323a;
-  --text: #d7dae0;
-  --text-dim: #8b909a;
-  --accent: #d7dae0;
-  --amount-neg: #e05c5c;
-  --amount-pos: #4cae6e;
-  --focus: #5a80b8;
-}
+/* Kassensturz — Editorial Monochrome. Calm, dense, numbers first.
+   Tokens live in tokens.css (imported before this file in main.tsx).
+   Red/green (--pos/--neg) are reserved for amounts/signs/mini-arrows —
+   never for surfaces, cards, bars-as-decoration, badges or buttons. The one
+   documented exception is the income/expense comparison chart in
+   DashboardView, where the bar fill itself carries financial meaning. */
 
 * {
   box-sizing: border-box;
 }
 
+html,
 body {
   margin: 0;
+  height: 100%;
+}
+
+body {
   background: var(--bg);
-  color: var(--text);
-  font-family:
-    -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue",
-    Arial, sans-serif;
-  font-size: 14px;
-  line-height: 1.45;
+  color: var(--ink);
+  font-family: var(--font-sans);
+  font-size: var(--text-body-size);
+  font-weight: var(--text-body-weight);
+  line-height: 1.5;
 }
 
-.app {
-  max-width: 960px;
-  margin: 0 auto;
-  padding: 20px 24px 64px;
+button,
+input,
+select {
+  font-family: inherit;
 }
 
-/* --- Header / navigation ------------------------------------------------ */
+/* --- Shell: floating white frame on the page background ----------------- */
 
-.app-header {
+.shell {
+  min-height: 100vh;
+  padding: var(--page-margin);
+}
+
+.frame {
   display: flex;
-  align-items: baseline;
-  gap: 24px;
-  border-bottom: 1px solid var(--border);
-  padding-bottom: 12px;
-  margin-bottom: 20px;
+  align-items: stretch;
+  width: 100%;
+  min-height: calc(100vh - (var(--page-margin) * 2));
+  background: var(--surface);
+  border-radius: var(--r-card);
+  box-shadow: var(--shadow);
+  overflow: hidden;
 }
 
-.app-title {
-  font-size: 16px;
-  font-weight: 600;
-  margin: 0;
-  letter-spacing: 0.02em;
-}
+/* --- Sidebar -------------------------------------------------------------- */
 
-.nav {
+.sidebar {
+  width: 240px;
+  flex-shrink: 0;
+  background: var(--surface);
+  padding: 24px 12px;
   display: flex;
+  flex-direction: column;
   gap: 4px;
 }
 
-.nav button {
-  background: none;
+.sidebar-title {
+  font-size: 16px;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+  color: var(--ink);
+  margin: 0 0 20px;
+  padding: 0 12px;
+}
+
+.nav-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.nav-item {
+  width: 100%;
+  height: 48px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding-left: 8px;
+  padding-right: 12px;
+  border-radius: var(--r-pill);
+  background: transparent;
   border: none;
-  color: var(--text-dim);
-  font: inherit;
-  padding: 4px 10px;
-  border-radius: 4px;
+  color: var(--ink-muted);
+  font-size: 14px;
+  font-weight: 500;
   cursor: pointer;
+  text-align: left;
 }
 
-.nav button:hover {
-  color: var(--text);
-  background: var(--bg-hover);
+.nav-item:hover {
+  background: var(--surface-sunken);
 }
 
-.nav button.active {
-  color: var(--text);
-  background: var(--bg-raised);
+.nav-item.active {
+  background: var(--ink);
+  color: var(--inverse);
   font-weight: 600;
 }
 
-.nav .badge {
-  display: inline-block;
-  min-width: 18px;
-  margin-left: 6px;
-  padding: 0 5px;
-  border-radius: 9px;
-  background: var(--border);
-  color: var(--text);
+.nav-icon {
+  width: 32px;
+  height: 32px;
+  flex-shrink: 0;
+  border-radius: var(--r-pill);
+  background: var(--surface-sunken);
+  color: var(--ink);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.nav-item.active .nav-icon {
+  background: var(--inverse);
+  color: var(--ink);
+}
+
+.nav-label {
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Same treatment as the generic status badge (.badge-pill) below, just sized
+   for a compact numeric counter next to nav text — never the critical
+   --ink/--inverse pair, which is reserved for the overdue-goal flag. */
+.nav-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 20px;
+  height: 20px;
+  padding: 0 6px;
+  border-radius: var(--r-pill);
+  background: var(--surface-sunken);
+  color: var(--ink-muted);
   font-size: 11px;
   font-weight: 600;
-  text-align: center;
   font-variant-numeric: tabular-nums;
 }
 
-/* --- Generic view chrome ------------------------------------------------ */
+/* --- Main content area ---------------------------------------------------- */
+
+.main {
+  flex: 1;
+  min-width: 0;
+  background: var(--bg);
+  padding: var(--card-padding);
+  overflow-y: auto;
+}
+
+/* --- Generic view chrome --------------------------------------------------- */
 
 h2 {
-  font-size: 14px;
+  font-size: var(--text-card-title-size);
+  font-weight: var(--text-card-title-weight);
+  letter-spacing: var(--text-card-title-tracking);
+  color: var(--ink);
+  margin: 0 0 var(--card-gap);
+}
+
+h3 {
+  font-size: var(--text-card-title-size);
+  font-weight: var(--text-card-title-weight);
+  letter-spacing: var(--text-card-title-tracking);
+  color: var(--ink);
+  margin: 0;
+}
+
+h4 {
+  font-size: var(--text-label-size);
   font-weight: 600;
-  color: var(--text-dim);
+  color: var(--ink-muted);
   text-transform: uppercase;
-  letter-spacing: 0.06em;
-  margin: 0 0 14px;
+  letter-spacing: 0.04em;
+  margin: 16px 0 8px;
 }
 
 .state {
-  color: var(--text-dim);
-  padding: 24px 0;
+  color: var(--ink-muted);
+  font-size: var(--text-body-size);
+  padding: 16px 0;
 }
 
 .state.error {
-  color: var(--text);
-  border-left: 2px solid var(--border);
-  padding: 8px 12px;
+  color: var(--ink);
+  background: var(--surface-sunken);
+  border-left: 3px solid var(--ink);
+  border-radius: var(--r-inner);
+  padding: 12px 16px;
 }
 
-/* --- Forms -------------------------------------------------------------- */
+/* --- Card: the base container for every content block --------------------- */
+
+.card {
+  background: var(--surface);
+  border-radius: var(--r-card);
+  box-shadow: var(--shadow);
+  padding: var(--card-padding);
+  margin-bottom: var(--card-gap);
+}
+
+.card:last-child {
+  margin-bottom: 0;
+}
+
+.card-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--card-gap);
+  margin-bottom: 16px;
+}
+
+.card-title {
+  font-size: var(--text-card-title-size);
+  font-weight: var(--text-card-title-weight);
+  letter-spacing: var(--text-card-title-tracking);
+  color: var(--ink);
+  margin: 0;
+}
+
+/* --- Chart legend ----------------------------------------------------------- */
+
+.chart-legend {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  flex-wrap: wrap;
+}
+
+.legend-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: var(--text-label-size);
+  font-weight: var(--text-label-weight);
+  color: var(--ink-muted);
+}
+
+.legend-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: var(--r-pill);
+  flex-shrink: 0;
+}
+
+.chart {
+  font-variant-numeric: tabular-nums;
+}
+
+/* --- Forms ------------------------------------------------------------------ */
 
 label {
   display: block;
-  color: var(--text-dim);
-  font-size: 12px;
-  margin-bottom: 4px;
+  color: var(--ink-muted);
+  font-size: var(--text-label-size);
+  font-weight: var(--text-label-weight);
+  margin-bottom: 6px;
 }
 
 select,
 input[type="text"],
+input[type="date"],
 input[type="file"] {
-  background: var(--bg-raised);
-  border: 1px solid var(--border);
-  border-radius: 4px;
-  color: var(--text);
-  font: inherit;
-  padding: 5px 8px;
+  height: 48px;
+  border-radius: var(--r-inner);
+  background: var(--surface-sunken);
+  border: 1.5px solid transparent;
+  color: var(--ink);
+  font-size: 14px;
+  font-weight: 500;
+  padding: 0 14px;
   max-width: 100%;
 }
 
-select:focus,
-input:focus,
-button:focus-visible {
-  outline: 1px solid var(--focus);
-  outline-offset: 1px;
+input::placeholder {
+  color: var(--ink-faint);
 }
 
-button.action {
-  background: var(--bg-raised);
-  border: 1px solid var(--border);
-  border-radius: 4px;
-  color: var(--text);
-  font: inherit;
-  padding: 5px 12px;
+select {
+  border-radius: var(--r-pill);
+  background: var(--surface);
+  border: 1px solid var(--hairline);
+  padding: 0 14px;
+}
+
+select:focus,
+input:focus {
+  outline: none;
+  background: var(--surface);
+  border-color: var(--ink);
+}
+
+button:focus-visible,
+select:focus-visible,
+input:focus-visible {
+  outline: 1.5px solid var(--ink);
+  outline-offset: 2px;
+}
+
+/* --- Buttons ----------------------------------------------------------------- */
+
+button.action,
+.btn-primary {
+  height: 40px;
+  border-radius: var(--r-pill);
+  background: var(--ink);
+  border: none;
+  color: var(--inverse);
+  font-size: 13px;
+  font-weight: 600;
+  padding: 0 20px;
   cursor: pointer;
 }
 
-button.action:hover:enabled {
-  background: var(--bg-hover);
+button.action:hover:enabled,
+.btn-primary:hover:enabled {
+  opacity: 0.85;
 }
 
-button.action:disabled {
-  color: var(--text-dim);
+button.action:disabled,
+.btn-primary:disabled {
+  background: var(--surface-sunken);
+  color: var(--ink-faint);
   cursor: default;
 }
 
 button.link {
   background: none;
   border: none;
-  color: var(--text-dim);
+  color: var(--ink-muted);
   font: inherit;
-  font-size: 12px;
+  font-size: 13px;
+  font-weight: 500;
   padding: 2px 4px;
   cursor: pointer;
   text-decoration: underline;
@@ -176,78 +349,164 @@ button.link {
 }
 
 button.link:hover {
-  color: var(--text);
+  color: var(--ink);
 }
+
+button.link:disabled {
+  color: var(--ink-faint);
+  cursor: default;
+  text-decoration: none;
+}
+
+/* Icon buttons: month-nav chevrons. */
+
+button.step {
+  width: 36px;
+  height: 36px;
+  border-radius: var(--r-pill);
+  background: var(--surface-sunken);
+  border: none;
+  color: var(--ink);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+button.step:hover:enabled {
+  background: var(--hairline);
+}
+
+button.step:disabled {
+  color: var(--ink-faint);
+  cursor: default;
+}
+
+/* --- Form rows / inline create forms ---------------------------------------- */
 
 .form-row {
   display: flex;
-  gap: 16px;
+  gap: var(--card-gap);
   align-items: flex-end;
   flex-wrap: wrap;
-  margin-bottom: 14px;
-}
-
-/* --- Inline create forms (account, category) ----------------------------- */
-
-.view-head {
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: 16px;
-}
-
-.inline-form {
-  border: 1px solid var(--border);
-  border-radius: 4px;
-  background: var(--bg-raised);
-  padding: 10px 12px;
-  margin-bottom: 14px;
-}
-
-.inline-form .form-row {
   margin-bottom: 0;
 }
 
-/* Fields sit on the raised panel; drop to the page background for contrast. */
+.view-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--card-gap);
+  margin-bottom: var(--card-gap);
+}
+
+.inline-form {
+  background: var(--surface-sunken);
+  border-radius: var(--r-inner);
+  padding: 16px;
+  margin-top: var(--card-gap);
+}
+
 .inline-form select,
-.inline-form input[type="text"] {
-  background: var(--bg);
+.inline-form input[type="text"],
+.inline-form input[type="date"] {
+  background: var(--surface);
 }
 
 .inline-form .state.error {
-  margin: 10px 0 0;
-  padding: 0 0 0 10px;
+  margin: 12px 0 0;
 }
 
-/* --- Tables ------------------------------------------------------------- */
+/* --- Status badge (e.g. "überfällig") --------------------------------------- */
+
+.badge-pill {
+  display: inline-flex;
+  align-items: center;
+  border-radius: var(--r-pill);
+  background: var(--surface-sunken);
+  color: var(--ink-muted);
+  font-size: var(--text-label-size);
+  font-weight: var(--text-label-weight);
+  padding: 6px 14px;
+  margin-left: 8px;
+}
+
+/* --- Amounts (money, everywhere) -------------------------------------------- */
+
+.amount-value {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-variant-numeric: tabular-nums;
+}
+
+.num {
+  font-variant-numeric: tabular-nums;
+}
+
+.num.pos,
+.amount-value.pos {
+  color: var(--pos);
+}
+
+.num.neg,
+.amount-value.neg {
+  color: var(--neg);
+}
+
+/* --- Tables: rows as gapped, rounded "cards" -------------------------------- */
 
 table {
   width: 100%;
-  border-collapse: collapse;
+  border-collapse: separate;
+  border-spacing: 0 var(--list-row-gap);
 }
 
-th {
+thead th {
   text-align: left;
-  color: var(--text-dim);
-  font-size: 11px;
-  font-weight: 600;
-  text-transform: uppercase;
-  letter-spacing: 0.05em;
-  padding: 6px 8px;
-  border-bottom: 1px solid var(--border);
+  color: var(--ink-muted);
+  font-size: var(--text-label-size);
+  font-weight: var(--text-label-weight);
+  padding: 0 20px 8px;
   white-space: nowrap;
 }
 
-td {
-  padding: 5px 8px;
-  border-bottom: 1px solid var(--border);
-  vertical-align: top;
+th.amount,
+td.amount {
+  text-align: right;
+}
+
+tbody td {
+  background: var(--surface-sunken);
+  padding: 0 20px;
+  height: 64px;
+  vertical-align: middle;
+  border-top: 1px solid transparent;
+  border-bottom: 1px solid transparent;
+}
+
+tbody td:first-child {
+  border-left: 1px solid transparent;
+  border-top-left-radius: var(--r-inner);
+  border-bottom-left-radius: var(--r-inner);
+}
+
+tbody td:last-child {
+  border-right: 1px solid transparent;
+  border-top-right-radius: var(--r-inner);
+  border-bottom-right-radius: var(--r-inner);
+}
+
+tbody tr:hover td {
+  background: var(--surface);
+  border-color: var(--hairline);
 }
 
 td.date {
   white-space: nowrap;
   font-variant-numeric: tabular-nums;
-  color: var(--text-dim);
+  color: var(--ink-muted);
 }
 
 td.purpose {
@@ -255,7 +514,7 @@ td.purpose {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  color: var(--text-dim);
+  color: var(--ink-muted);
 }
 
 td.counterparty {
@@ -263,22 +522,26 @@ td.counterparty {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+  color: var(--ink);
+  font-weight: 500;
 }
 
 td.category {
   white-space: nowrap;
-  color: var(--text-dim);
+  color: var(--ink-muted);
 }
 
-/* Editable category cell (TransactionsView): looks like plain text, reveals
-   the affordance on hover — calm and dense, no permanent chrome. */
+td.category select {
+  height: 36px;
+  font-size: 13px;
+}
 
 button.cell-edit {
   background: none;
   border: none;
   padding: 0;
   font: inherit;
-  color: var(--text-dim);
+  color: var(--ink-muted);
   cursor: pointer;
   text-align: left;
   max-width: 100%;
@@ -288,30 +551,30 @@ button.cell-edit {
 }
 
 button.cell-edit:hover {
-  color: var(--text);
+  color: var(--ink);
   text-decoration: underline dotted;
   text-underline-offset: 2px;
 }
 
-td.category select {
-  font-size: 13px;
-  padding: 2px 6px;
-  margin: -3px 0;
+button.cell-edit:disabled {
+  color: var(--ink-faint);
+  cursor: default;
 }
 
-th.amount,
-td.amount {
-  text-align: right;
-  white-space: nowrap;
-  font-variant-numeric: tabular-nums;
+/* Uncategorized rule-creation row: a form panel, not a data row. */
+
+tr.rule-form-row td {
+  background: var(--surface-sunken);
+  height: auto;
+  padding: 16px 20px;
+  border-radius: var(--r-inner);
 }
 
-td.amount.neg {
-  color: var(--amount-neg);
-}
-
-td.amount.pos {
-  color: var(--amount-pos);
+.rule-form {
+  display: flex;
+  gap: var(--card-gap);
+  align-items: flex-end;
+  flex-wrap: wrap;
 }
 
 /* --- Month navigation --------------------------------------------------- */
@@ -319,8 +582,8 @@ td.amount.pos {
 .month-nav {
   display: flex;
   align-items: center;
-  gap: 8px;
-  margin-bottom: 14px;
+  gap: var(--space-1);
+  margin-bottom: var(--card-gap);
 }
 
 .month-nav .month {
@@ -330,104 +593,64 @@ td.amount.pos {
   text-align: center;
 }
 
-.month-nav button.step {
-  background: var(--bg-raised);
-  border: 1px solid var(--border);
-  border-radius: 4px;
-  color: var(--text);
-  font: inherit;
-  padding: 2px 10px;
-  cursor: pointer;
-}
-
-.month-nav button.step:hover:enabled {
-  background: var(--bg-hover);
-}
-
-.month-nav button.step:disabled {
-  color: var(--text-dim);
-  cursor: default;
-}
-
 /* --- Import summary ----------------------------------------------------- */
 
-.summary {
-  border: 1px solid var(--border);
-  border-radius: 4px;
-  padding: 12px 14px;
-  margin-top: 16px;
+.summary .card-title {
+  margin-bottom: 16px;
 }
 
 .summary dl {
   display: grid;
   grid-template-columns: max-content max-content;
-  gap: 2px 18px;
+  gap: 6px 24px;
   margin: 0;
 }
 
 .summary dt {
-  color: var(--text-dim);
+  color: var(--ink-muted);
+  font-size: var(--text-body-size);
 }
 
 .summary dd {
   margin: 0;
   text-align: right;
   font-variant-numeric: tabular-nums;
+  font-weight: 600;
 }
 
 .summary .errors {
-  margin: 10px 0 0;
+  margin: 16px 0 0;
   padding-left: 18px;
-  color: var(--text-dim);
+  color: var(--ink-muted);
   font-size: 13px;
 }
 
 .hint {
-  color: var(--text-dim);
-  font-size: 12px;
+  color: var(--ink-faint);
+  font-size: var(--text-axis-size);
+  font-weight: var(--text-axis-weight);
   margin-top: 8px;
 }
 
 /* --- Uncategorized queue ------------------------------------------------ */
 
 .notice {
-  border: 1px solid var(--border);
-  border-radius: 4px;
-  padding: 8px 12px;
-  margin-bottom: 12px;
-  color: var(--text);
-  background: var(--bg-raised);
-}
-
-tr.rule-form-row td {
-  background: var(--bg-raised);
-  padding: 10px 8px;
-}
-
-.rule-form {
-  display: flex;
-  gap: 12px;
-  align-items: flex-end;
-  flex-wrap: wrap;
+  border-radius: var(--r-inner);
+  padding: 12px 16px;
+  margin-bottom: var(--card-gap);
+  color: var(--ink);
+  background: var(--surface-sunken);
+  font-size: var(--text-body-size);
 }
 
 /* --- Dashboard ------------------------------------------------------------ */
 
-h3 {
-  font-size: 12px;
-  font-weight: 600;
-  color: var(--text-dim);
-  text-transform: uppercase;
-  letter-spacing: 0.06em;
-  margin: 0 0 10px;
-}
-
 .dash-nav {
-  margin-bottom: 18px;
+  margin-bottom: var(--card-gap);
 }
 
 .dash-period {
-  font-size: 20px;
+  font-size: 16px;
   font-weight: 600;
   min-width: 150px;
   text-align: center;
@@ -435,76 +658,119 @@ h3 {
 }
 
 .dash-head {
-  margin-bottom: 24px;
+  margin-bottom: var(--card-gap);
 }
 
-.kpis {
+/* Stat cards (KPI row) */
+
+.stat-grid {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: var(--card-gap);
+  margin: 0;
+}
+
+@media (max-width: 900px) {
+  .stat-grid {
+    grid-template-columns: repeat(2, 1fr);
+  }
+}
+
+.stat-card {
+  position: relative;
+  background: var(--surface);
+  border-radius: var(--r-inner);
+  box-shadow: var(--shadow);
+  padding: 20px;
   display: flex;
-  gap: 40px;
-  flex-wrap: wrap;
-  margin: 0;
+  flex-direction: column;
 }
 
-.kpi dt {
-  color: var(--text-dim);
-  font-size: 11px;
-  font-weight: 600;
-  text-transform: uppercase;
-  letter-spacing: 0.05em;
-  margin-bottom: 2px;
+.stat-icon {
+  width: 44px;
+  height: 44px;
+  border-radius: var(--r-pill);
+  background: var(--surface-sunken);
+  color: var(--ink);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  margin-bottom: 12px;
 }
 
-.kpi dd {
-  margin: 0;
-  font-size: 22px;
-  font-weight: 600;
+.stat-card.featured .stat-icon {
+  background: var(--ink);
+  color: var(--inverse);
+}
+
+.stat-value {
+  font-size: var(--text-kpi-size);
+  font-weight: var(--text-kpi-weight);
+  color: var(--ink);
   font-variant-numeric: tabular-nums;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
 }
 
-.kpi dd.pos {
-  color: var(--amount-pos);
+.stat-label {
+  font-size: var(--text-label-size);
+  font-weight: var(--text-label-weight);
+  color: var(--ink-muted);
+  margin-top: 4px;
 }
 
-.kpi dd.neg {
-  color: var(--amount-neg);
+.stat-affordance {
+  position: absolute;
+  right: 16px;
+  bottom: 16px;
+  width: 28px;
+  height: 28px;
+  border-radius: var(--r-pill);
+  background: var(--surface-sunken);
+  color: var(--ink);
+  display: flex;
+  align-items: center;
+  justify-content: center;
 }
 
 .dash-sub {
-  color: var(--text-dim);
-  font-size: 12px;
+  color: var(--ink-muted);
+  font-size: var(--text-label-size);
   font-variant-numeric: tabular-nums;
-  margin: 10px 0 0;
+  margin: 12px 0 0;
 }
 
-button.warn-link {
-  display: block;
-  background: none;
-  border: none;
-  border-left: 2px solid var(--border);
-  color: var(--text-dim);
+.warn-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  background: var(--surface-sunken);
+  border: 1px solid transparent;
+  border-radius: var(--r-pill);
+  color: var(--ink-muted);
   font: inherit;
   font-size: 12px;
-  padding: 2px 8px;
-  margin-top: 8px;
+  font-weight: 500;
+  padding: 10px 16px;
+  margin-top: 12px;
   cursor: pointer;
   text-align: left;
-  text-decoration: underline;
-  text-underline-offset: 2px;
 }
 
-button.warn-link:hover {
-  color: var(--text);
+.warn-link:hover {
+  background: var(--surface);
+  border: 1px solid var(--hairline);
+  color: var(--ink);
 }
 
 .dash-grid {
   display: grid;
   grid-template-columns: 1fr 1fr;
-  gap: 24px 32px;
+  gap: var(--card-gap);
 }
 
-.dash-grid > div {
-  /* Grid items default to min-width auto; without this the Recharts SVG
-     dictates the min-content width and the layout overflows when shrinking. */
+.dash-grid > .card {
   min-width: 0;
 }
 
@@ -518,23 +784,24 @@ button.warn-link:hover {
   }
 }
 
-.chart {
-  font-variant-numeric: tabular-nums;
-}
-
 /* Category breakdown: name | proportional bar | amount. Bars stay neutral —
    red/green is reserved for the amounts themselves. */
 
 .cat-group {
-  margin-bottom: 12px;
+  margin-bottom: 16px;
+}
+
+.cat-group:last-child {
+  margin-bottom: 0;
 }
 
 .cat-group-label {
-  color: var(--text-dim);
-  font-size: 11px;
+  color: var(--ink-muted);
+  font-size: var(--text-label-size);
+  font-weight: 600;
   text-transform: uppercase;
   letter-spacing: 0.05em;
-  margin-bottom: 4px;
+  margin-bottom: 8px;
 }
 
 .cat-row {
@@ -542,28 +809,29 @@ button.warn-link:hover {
   grid-template-columns: minmax(90px, max-content) 1fr max-content;
   align-items: center;
   gap: 10px;
-  padding: 2px 0;
+  padding: 4px 0;
 }
 
 .cat-name {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+  font-size: var(--text-body-size);
 }
 
 .cat-bar {
   display: block;
   height: 8px;
-  background: var(--bg-raised);
-  border-radius: 2px;
+  background: var(--surface-sunken);
+  border-radius: var(--r-pill);
   overflow: hidden;
 }
 
 .cat-bar-fill {
   display: block;
   height: 100%;
-  background: #4a5160;
-  border-radius: 2px;
+  background: var(--ink);
+  border-radius: var(--r-pill);
 }
 
 .cat-amount {
@@ -573,83 +841,64 @@ button.warn-link:hover {
 }
 
 .cat-amount.pos {
-  color: var(--amount-pos);
+  color: var(--pos);
 }
 
 .cat-amount.neg {
-  color: var(--amount-neg);
+  color: var(--neg);
 }
 
 /* --- Savings goals -------------------------------------------------------- */
 
-/* Inline numbers outside tables (hints, goal cards). Red/green stays reserved
-   for amounts — .num alone is neutral, the sign class colors it. */
-.num {
-  font-variant-numeric: tabular-nums;
-}
-
-.num.pos {
-  color: var(--amount-pos);
-}
-
-.num.neg {
-  color: var(--amount-neg);
-}
-
 .goal-context {
-  color: var(--text-dim);
-  font-size: 12px;
-  margin: 0 0 14px;
+  color: var(--ink-muted);
+  font-size: var(--text-body-size);
+  margin: 0 0 var(--card-gap);
 }
 
 .goal {
-  border: 1px solid var(--border);
-  border-radius: 4px;
-  padding: 12px 14px;
-  margin-bottom: 12px;
+  padding: var(--card-padding);
 }
 
 .goal-head {
   display: flex;
-  align-items: baseline;
+  align-items: flex-start;
   justify-content: space-between;
-  gap: 16px;
-  margin-bottom: 10px;
+  gap: var(--card-gap);
+  margin-bottom: 16px;
 }
 
 .goal-name {
   font-weight: 600;
+  font-size: 16px;
+  color: var(--ink);
 }
 
-/* Overdue is a state, not an amount: neutral and italic, never red. */
 .goal-flag {
-  margin-left: 8px;
-  color: var(--text-dim);
-  font-size: 11px;
-  font-style: italic;
-  text-transform: uppercase;
-  letter-spacing: 0.05em;
-  border: 1px solid var(--border);
-  border-radius: 3px;
-  padding: 0 5px;
+  /* Overdue is a state, not an amount: never red. It is, however, the one
+     status in the whole app allowed to use the critical --ink/--inverse
+     pill instead of the standard grey badge (component spec 5). */
+  background: var(--ink);
+  color: var(--inverse);
 }
 
 .goal-meta {
-  color: var(--text-dim);
-  font-size: 12px;
-  margin-top: 2px;
+  color: var(--ink-muted);
+  font-size: var(--text-label-size);
+  margin-top: 4px;
 }
 
 .goal-actions {
   display: flex;
-  align-items: baseline;
+  align-items: center;
   gap: 8px;
   white-space: nowrap;
+  flex-shrink: 0;
 }
 
 .goal-confirm {
-  color: var(--text-dim);
-  font-size: 12px;
+  color: var(--ink-muted);
+  font-size: var(--text-label-size);
 }
 
 /* The phase-3 gate number: the rate must be unmistakable at a glance. */
@@ -657,60 +906,62 @@ button.warn-link:hover {
   display: flex;
   align-items: baseline;
   flex-wrap: wrap;
-  gap: 4px 10px;
-  padding: 8px 0;
-  border-top: 1px solid var(--border);
-  border-bottom: 1px solid var(--border);
+  gap: 4px 12px;
+  padding: 16px;
+  margin-bottom: 16px;
+  background: var(--surface-sunken);
+  border-radius: var(--r-inner);
 }
 
 .goal-rate-label {
-  color: var(--text-dim);
-  font-size: 11px;
+  color: var(--ink-muted);
+  font-size: var(--text-label-size);
   font-weight: 600;
   text-transform: uppercase;
   letter-spacing: 0.05em;
+  width: 100%;
 }
 
 .goal-rate-value {
-  font-size: 22px;
-  font-weight: 600;
+  font-size: var(--text-kpi-size);
+  font-weight: var(--text-kpi-weight);
   font-variant-numeric: tabular-nums;
+  color: var(--ink);
 }
 
 .goal-rate-unit {
   font-size: 13px;
-  font-weight: 400;
-  color: var(--text-dim);
+  font-weight: 500;
+  color: var(--ink-muted);
 }
 
 .goal-rate-sub {
-  color: var(--text-dim);
-  font-size: 12px;
+  color: var(--ink-muted);
+  font-size: var(--text-label-size);
+  width: 100%;
 }
 
 .goal-progress {
   display: grid;
   grid-template-columns: minmax(80px, 220px) 1fr;
   align-items: center;
-  gap: 10px;
-  padding: 8px 0;
+  gap: 12px;
+  padding: 8px 0 16px;
 }
 
 .goal-progress-text {
-  color: var(--text-dim);
-  font-size: 12px;
+  color: var(--ink-muted);
+  font-size: var(--text-label-size);
 }
 
 .goal-row {
   display: flex;
   align-items: center;
   flex-wrap: wrap;
-  gap: 8px;
-  padding: 3px 0;
+  gap: 8px 12px;
+  padding: 8px 0;
 }
 
-/* Labels are block-level by default; inside these one-line rows they sit next
-   to the field. */
 .goal-row label {
   margin-bottom: 0;
   white-space: nowrap;
@@ -721,97 +972,115 @@ button.warn-link:hover {
 }
 
 .goal-row-result {
-  color: var(--text-dim);
-  font-size: 12px;
+  color: var(--ink-muted);
+  font-size: var(--text-label-size);
 }
 
 .goal-row-error {
-  margin: 2px 0 0;
-  padding: 0 0 0 10px;
+  margin: 4px 0 0;
 }
 
 .goal-allocations {
   display: flex;
-  flex-wrap: wrap;
-  gap: 4px 16px;
+  flex-direction: column;
+  gap: 6px;
   list-style: none;
-  margin: 6px 0 0;
-  padding: 6px 0 0;
-  border-top: 1px solid var(--border);
-  font-size: 12px;
-  color: var(--text-dim);
+  margin: 12px 0 0;
+  padding: 12px 0 0;
+  border-top: 1px solid var(--hairline);
 }
 
 .goal-allocations li {
   display: flex;
-  gap: 6px;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  background: var(--surface-sunken);
+  border-radius: var(--r-inner);
+  padding: 0 16px;
+  height: 40px;
+  font-size: var(--text-label-size);
 }
 
 .goal-alloc-month {
-  color: var(--text-dim);
+  color: var(--ink-muted);
 }
 
 /* Year overview table */
 
 .year-table td.year-month {
-  color: var(--text-dim);
+  color: var(--ink-muted);
   white-space: nowrap;
+  font-weight: 500;
 }
 
 .year-table tfoot td {
-  border-bottom: none;
-  border-top: 1px solid var(--border);
-  font-weight: 600;
+  background: var(--surface-sunken);
+  padding: 0 20px;
+  height: 48px;
+  vertical-align: middle;
+  font-weight: 700;
+}
+
+.year-table tfoot td:first-child {
+  border-top-left-radius: var(--r-inner);
+  border-bottom-left-radius: var(--r-inner);
+}
+
+.year-table tfoot td:last-child {
+  border-top-right-radius: var(--r-inner);
+  border-bottom-right-radius: var(--r-inner);
 }
 
 .year-table tr.year-total td {
-  border-top: 2px solid var(--border);
+  background: var(--surface);
+  border-top: 1px solid var(--hairline);
+  border-bottom: 1px solid var(--hairline);
 }
 
-
-/* Agent view (Phase 5) — same calm surface as the rest: no accent colours,
-   red/green reserved for amounts, numbers before prose. */
-
-.agent-notice {
-  background: var(--bg-raised);
-  border: 1px solid var(--border);
-  padding: 10px 12px;
-  margin-bottom: 16px;
+.year-table tr.year-total td:first-child {
+  border-left: 1px solid var(--hairline);
 }
+
+.year-table tr.year-total td:last-child {
+  border-right: 1px solid var(--hairline);
+}
+
+/* --- Agent view -------------------------------------------------------- */
 
 .agent-notice p {
-  margin: 0 0 4px;
+  margin: 0 0 8px;
+  font-size: var(--text-body-size);
 }
 
 .agent-notice-counts {
-  color: var(--text-dim);
-  font-size: 12px;
+  color: var(--ink-muted);
+  font-size: var(--text-label-size);
 }
 
-/* The payload preview is deliberately scrollable rather than collapsed to a
-   summary: the promise is that Noah can read all of it. */
 .agent-payload {
-  margin: 8px 0 0;
-  padding: 8px;
+  margin: 12px 0 0;
+  padding: 12px 16px;
   max-height: 320px;
   overflow: auto;
-  background: var(--bg);
-  border: 1px solid var(--border);
+  background: var(--surface-sunken);
+  border-radius: var(--r-inner);
   font-size: 11px;
-  line-height: 1.45;
+  line-height: 1.5;
   white-space: pre;
+  color: var(--ink-muted);
 }
 
 .agent-block {
-  margin-bottom: 20px;
+  /* uses .card */
 }
 
 .agent-block-head {
   display: flex;
-  align-items: baseline;
+  align-items: center;
   justify-content: space-between;
-  gap: 12px;
-  margin-bottom: 8px;
+  gap: var(--card-gap);
+  margin-bottom: 12px;
 }
 
 .agent-block-head h3,
@@ -819,79 +1088,93 @@ button.warn-link:hover {
   margin: 0;
 }
 
-.agent-report {
-  border-left: 2px solid var(--border);
-  padding-left: 12px;
+.agent-goal-name {
+  font-size: 16px;
+  font-weight: 600;
+  color: var(--ink);
+  text-transform: none;
+  letter-spacing: normal;
 }
 
-.agent-report h4 {
-  margin: 14px 0 6px;
-  font-size: 12px;
-  font-weight: 600;
-  color: var(--text-dim);
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
+.agent-report {
+  padding-top: 4px;
+}
+
+.agent-report h4:first-child {
+  margin-top: 4px;
 }
 
 .agent-headline {
-  margin: 0 0 8px;
+  margin: 0 0 12px;
   font-weight: 600;
+  font-size: 15px;
+  color: var(--ink);
 }
 
 .agent-list {
   list-style: none;
-  margin: 0;
+  margin: 0 0 4px;
   padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
 }
 
-/* Grid so the amount column lines up across items — the "Zahlen zuerst" rule
-   only pays off when the numbers are actually readable as a column. */
 .agent-list li {
   display: grid;
   grid-template-columns: 1fr auto;
   gap: 2px 12px;
-  padding: 6px 0;
-  border-bottom: 1px solid var(--border);
-}
-
-.agent-list li:last-child {
-  border-bottom: none;
+  padding: 12px 20px;
+  background: var(--surface-sunken);
+  border-radius: var(--r-inner);
 }
 
 .agent-item-title {
   font-weight: 600;
+  font-size: var(--text-body-size);
+  color: var(--ink);
 }
 
 .agent-item-amount {
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
   text-align: right;
+  font-weight: 600;
 }
 
 .agent-item-detail {
   grid-column: 1 / -1;
-  color: var(--text-dim);
+  color: var(--ink-muted);
+  font-size: 13px;
 }
 
 .agent-goal {
-  border-top: 1px solid var(--border);
-  padding-top: 12px;
-  margin-top: 12px;
+  border-top: 1px solid var(--hairline);
+  padding-top: 20px;
+  margin-top: 20px;
+}
+
+.agent-goal:first-of-type {
+  border-top: none;
+  padding-top: 0;
+  margin-top: 0;
 }
 
 .agent-goal-facts {
-  margin: 0 0 8px;
-  color: var(--text-dim);
+  margin: 0 0 12px;
+  color: var(--ink-muted);
   font-variant-numeric: tabular-nums;
+  font-size: var(--text-body-size);
 }
 
 .agent-goal-verdict {
-  margin: 8px 0 0;
+  margin: 12px 0 0;
+  font-size: var(--text-body-size);
 }
 
 .agent-meta {
-  margin: 12px 0 0;
-  font-size: 11px;
-  color: var(--text-dim);
+  margin: 16px 0 0;
+  font-size: var(--text-axis-size);
+  color: var(--ink-faint);
   font-variant-numeric: tabular-nums;
 }

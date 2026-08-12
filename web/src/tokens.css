@@ -1,0 +1,68 @@
+/* Kassensturz — Editorial Monochrome design tokens.
+   Not yet imported anywhere. Review before Schritt 1 (component rebuild). */
+
+:root {
+  color-scheme: light;
+
+  /* Flächen — drei Ebenen */
+  --bg: #ededed;
+  --surface: #ffffff;
+  --surface-sunken: #f5f5f5;
+
+  /* Text & Linien */
+  --ink: #0a0a0a;
+  /* WCAG AA fix: #737373 gives only ~4.35:1 on --surface-sunken (needs 4.5:1). */
+  --ink-muted: #5c5c5c;
+  --ink-faint: #a3a3a3;
+  --hairline: #e5e5e5;
+  --inverse: #ffffff;
+
+  /* Daten (Charts) */
+  --data-primary: #0a0a0a;
+  --data-secondary: #d4d4d4;
+
+  /* Semantik — einzige Farbausnahme, nur auf Ziffern/Vorzeichen/Mini-Pfeile */
+  --pos: #1f6b4a;
+  --neg: #a02b2b;
+
+  /* Radien */
+  --r-card: 24px;
+  --r-inner: 16px;
+  --r-pill: 999px;
+
+  /* Schatten */
+  --shadow: 0 1px 2px rgba(0, 0, 0, 0.04);
+
+  /* Spacing (8px-Grid) */
+  --space-1: 8px;
+  --space-2: 16px;
+  --space-3: 24px;
+  --card-padding: 24px;
+  --card-gap: 16px;
+  --page-margin: 24px;
+  --list-row-gap: 8px;
+
+  /* Typografie */
+  --font-sans: "Plus Jakarta Sans", Inter, system-ui, sans-serif;
+
+  --text-card-title-size: 20px;
+  --text-card-title-weight: 600;
+  --text-card-title-tracking: -0.01em;
+
+  --text-kpi-size: 26px;
+  --text-kpi-weight: 700;
+
+  --text-body-size: 14px;
+  --text-body-weight: 500;
+
+  --text-label-size: 12px;
+  --text-label-weight: 500;
+
+  --text-axis-size: 11px;
+  --text-axis-weight: 500;
+}
+
+/* Pflicht für alle Geldbeträge, Prozente, Datumsangaben. */
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}

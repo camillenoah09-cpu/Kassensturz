@@ -133,14 +133,16 @@ export function ImportView({ onDataChanged }: Props) {
     return (
       <section>
         <h2>Import</h2>
-        <p className="state">
-          Kein Konto vorhanden — lege zuerst ein Konto an, dann kann importiert
-          werden.
-        </p>
-        <NewAccountForm
-          onCreated={(a) => void handleAccountCreated(a)}
-          onCancel={null}
-        />
+        <div className="card">
+          <p className="state">
+            Kein Konto vorhanden — lege zuerst ein Konto an, dann kann
+            importiert werden.
+          </p>
+          <NewAccountForm
+            onCreated={(a) => void handleAccountCreated(a)}
+            onCancel={null}
+          />
+        </div>
       </section>
     );
   }
@@ -149,10 +151,12 @@ export function ImportView({ onDataChanged }: Props) {
     return (
       <section>
         <h2>Import</h2>
-        <p className="state">
-          Kein Import-Preset vorhanden — ohne Preset kann keine CSV-Datei
-          gelesen werden. Bitte Server-Konfiguration prüfen.
-        </p>
+        <div className="card">
+          <p className="state">
+            Kein Import-Preset vorhanden — ohne Preset kann keine CSV-Datei
+            gelesen werden. Bitte Server-Konfiguration prüfen.
+          </p>
+        </div>
       </section>
     );
   }
@@ -160,77 +164,80 @@ export function ImportView({ onDataChanged }: Props) {
   return (
     <section>
       <h2>CSV-Import</h2>
-      <form onSubmit={handleSubmit}>
-        <div className="form-row">
-          <div>
-            <label htmlFor="import-account">Konto</label>
-            <select
-              id="import-account"
-              value={accountId}
-              onChange={(e) => setAccountId(e.target.value)}
+      <div className="card">
+        <form onSubmit={handleSubmit}>
+          <div className="form-row">
+            <div>
+              <label htmlFor="import-account">Konto</label>
+              <select
+                id="import-account"
+                value={accountId}
+                onChange={(e) => setAccountId(e.target.value)}
+              >
+                {accounts.map((a) => (
+                  <option key={a.id} value={a.id}>
+                    {a.name}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <button
+              type="button"
+              className="link"
+              aria-expanded={showAccountForm}
+              onClick={() => setShowAccountForm((v) => !v)}
             >
-              {accounts.map((a) => (
-                <option key={a.id} value={a.id}>
-                  {a.name}
-                </option>
-              ))}
-            </select>
-          </div>
-          <button
-            type="button"
-            className="link"
-            aria-expanded={showAccountForm}
-            onClick={() => setShowAccountForm((v) => !v)}
-          >
-            Neues Konto
-          </button>
-          <div>
-            <label htmlFor="import-preset">Preset</label>
-            <select
-              id="import-preset"
-              value={presetId}
-              onChange={(e) => setPresetId(e.target.value)}
+              Neues Konto
+            </button>
+            <div>
+              <label htmlFor="import-preset">Preset</label>
+              <select
+                id="import-preset"
+                value={presetId}
+                onChange={(e) => setPresetId(e.target.value)}
+              >
+                {presets.map((p) => (
+                  <option key={p.id} value={p.id}>
+                    {p.label}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div>
+              <label htmlFor="import-file">CSV-Datei</label>
+              <input
+                id="import-file"
+                ref={fileInputRef}
+                type="file"
+                accept=".csv,text/csv"
+                onChange={(e) => setFile(e.target.files?.[0] ?? null)}
+              />
+            </div>
+            <button
+              type="submit"
+              className="btn-primary"
+              disabled={submitting || !file || accountId === "" || presetId === ""}
             >
-              {presets.map((p) => (
-                <option key={p.id} value={p.id}>
-                  {p.label}
-                </option>
-              ))}
-            </select>
+              {submitting ? "Importiere …" : "Importieren"}
+            </button>
           </div>
-          <div>
-            <label htmlFor="import-file">CSV-Datei</label>
-            <input
-              id="import-file"
-              ref={fileInputRef}
-              type="file"
-              accept=".csv,text/csv"
-              onChange={(e) => setFile(e.target.files?.[0] ?? null)}
-            />
-          </div>
-          <button
-            type="submit"
-            className="action"
-            disabled={submitting || !file || accountId === "" || presetId === ""}
-          >
-            {submitting ? "Importiere …" : "Importieren"}
-          </button>
-        </div>
-      </form>
+        </form>
 
-      {showAccountForm && (
-        <NewAccountForm
-          onCreated={(a) => void handleAccountCreated(a)}
-          onCancel={() => setShowAccountForm(false)}
-        />
-      )}
+        {showAccountForm && (
+          <NewAccountForm
+            onCreated={(a) => void handleAccountCreated(a)}
+            onCancel={() => setShowAccountForm(false)}
+          />
+        )}
 
-      {submitError && (
-        <p className="state error">Import fehlgeschlagen: {submitError}</p>
-      )}
+        {submitError && (
+          <p className="state error">Import fehlgeschlagen: {submitError}</p>
+        )}
+      </div>
 
       {summary && (
-        <div className="summary">
+        <div className="card summary">
+          <h3 className="card-title">Zusammenfassung</h3>
           <dl>
             <dt>Importiert</dt>
             <dd>{summary.imported}</dd>
@@ -346,7 +353,7 @@ function NewAccountForm({
         </div>
         <button
           type="submit"
-          className="action"
+          className="btn-primary"
           disabled={busy || name.trim() === ""}
         >
           {busy ? "Lege an …" : "Konto anlegen"}

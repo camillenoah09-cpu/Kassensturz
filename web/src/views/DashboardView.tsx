@@ -1,9 +1,20 @@
 import { useEffect, useState } from "react";
 import {
+  AlertTriangle,
+  ArrowDown,
+  ArrowRight,
+  ArrowUp,
+  ChevronLeft,
+  ChevronRight,
+  PiggyBank,
+  TrendingDown,
+  TrendingUp,
+  Wallet,
+} from "lucide-react";
+import {
   Bar,
   BarChart,
   CartesianGrid,
-  Legend,
   Line,
   LineChart,
   ResponsiveContainer,
@@ -60,25 +71,57 @@ type LoadState<T> =
 const TREND_MONTHS = 6;
 const TOP_CATEGORIES = 5;
 
-// Chart colors: SVG attributes can't resolve CSS custom properties, so the
-// amount colors mirror --amount-pos/--amount-neg from styles.css. The trend
-// lines represent categories, not signs — deliberately neither red nor green.
-const AMOUNT_POS = "#4cae6e";
-const AMOUNT_NEG = "#e05c5c";
-const LINE_COLORS = ["#7f9cc4", "#c9a35f", "#9a86c9", "#5fb0ad", "#b08bab"];
+// Chart colors: SVG attributes can't resolve CSS custom properties, so these
+// mirror the literal token hex values from tokens.css. No new hues — every
+// constant below is a token value, or (for the trend lines) that same value
+// at a different alpha.
+const DATA_PRIMARY = "#0a0a0a"; // --data-primary — main series (Einnahmen)
+const DATA_SECONDARY = "#d4d4d4"; // --data-secondary — comparison series (Ausgaben)
+// Category trend lines are not signed amounts, so they never touch --pos/--neg.
+// All five are --data-primary at falling opacity — darkest for the top
+// category, fading out for the rest (pure alpha, same hue throughout).
+const LINE_COLORS = [
+  "rgba(10, 10, 10, 1)",
+  "rgba(10, 10, 10, 0.65)",
+  "rgba(10, 10, 10, 0.45)",
+  "rgba(10, 10, 10, 0.3)",
+  "rgba(10, 10, 10, 0.2)",
+];
 
-const CHART_GRID = "#2e323a";
-const CHART_TICK = { fill: "#8b909a", fontSize: 11 } as const;
+const CHART_GRID = "#e5e5e5"; // --hairline
+const CHART_TICK = { fill: "#a3a3a3", fontSize: 11, fontWeight: 500 } as const; // --ink-faint
 const TOOLTIP_STYLE = {
-  backgroundColor: "#1d2026",
-  border: "1px solid #2e323a",
-  borderRadius: 4,
+  backgroundColor: "#0a0a0a", // --ink
+  border: "none",
+  borderRadius: 999, // --r-pill
+  padding: "6px 14px",
   fontSize: 12,
+  fontWeight: 600,
+} as const;
+const TOOLTIP_TEXT = {
+  color: "#ffffff", // --inverse
+  fontVariantNumeric: "tabular-nums",
 } as const;
 
 // Tooltip values are cents; recharts types the value loosely, hence Number().
 function tooltipCents(value: unknown): string {
   return formatCents(Number(value));
+}
+
+/** Small sign arrow, ≤14px, colored via currentColor from the parent's pos/neg class. */
+function SignArrow({ cents }: { cents: number }) {
+  if (cents > 0) return <ArrowUp size={14} strokeWidth={2} />;
+  if (cents < 0) return <ArrowDown size={14} strokeWidth={2} />;
+  return null;
+}
+
+function AmountValue({ cents }: { cents: number }) {
+  return (
+    <span className={`amount-value ${amountClass(cents)}`}>
+      <SignArrow cents={cents} />
+      {formatCents(cents)}
+    </span>
+  );
 }
 
 export function DashboardView({ onGoToUncategorized }: Props) {
@@ -158,7 +201,7 @@ export function DashboardView({ onGoToUncategorized }: Props) {
           onClick={() => setMonth((m) => shiftMonth(m, yearMode ? -12 : -1))}
           aria-label={yearMode ? "Vorheriges Jahr" : "Vorheriger Monat"}
         >
-          ‹
+          <ChevronLeft size={16} strokeWidth={1.5} />
         </button>
         <span className="dash-period">
           {yearMode ? year : monthLabel(month)}
@@ -169,7 +212,7 @@ export function DashboardView({ onGoToUncategorized }: Props) {
           onClick={() => setMonth((m) => shiftMonth(m, yearMode ? 12 : 1))}
           aria-label={yearMode ? "Nächstes Jahr" : "Nächster Monat"}
         >
-          ›
+          <ChevronRight size={16} strokeWidth={1.5} />
         </button>
         <button
           type="button"
@@ -217,19 +260,45 @@ function MonthView({
     <>
       <MonthHeader summary={summary} onGoToUncategorized={onGoToUncategorized} />
       <div className="dash-grid">
-        <div>
-          <h3>Kategorien im {monthLabel(month)}</h3>
+        <div className="card chart-card">
+          <div className="card-head">
+            <h3 className="card-title">Kategorien im {monthLabel(month)}</h3>
+          </div>
           <CategoryBars items={summary.byCategory} />
         </div>
-        <div>
-          <h3>Monatsvergleich (letzte {TREND_MONTHS} Monate)</h3>
+        <div className="card chart-card">
+          <div className="card-head">
+            <h3 className="card-title">Monatsvergleich</h3>
+            <div className="chart-legend">
+              <span className="legend-item">
+                <span className="legend-dot" style={{ background: DATA_PRIMARY }} />
+                Einnahmen
+              </span>
+              <span className="legend-item">
+                <span className="legend-dot" style={{ background: DATA_SECONDARY }} />
+                Ausgaben
+              </span>
+            </div>
+          </div>
           <MonthsBarChart totals={totals} />
         </div>
-        <div className="dash-wide">
-          <h3>
-            Ausgaben-Trends (Top {TOP_CATEGORIES} Kategorien,{" "}
-            {TREND_MONTHS} Monate)
-          </h3>
+        <div className="card chart-card dash-wide">
+          <div className="card-head">
+            <h3 className="card-title">
+              Ausgaben-Trends (Top {TOP_CATEGORIES}, {TREND_MONTHS} Monate)
+            </h3>
+            <div className="chart-legend">
+              {series.slice(0, TOP_CATEGORIES).map((s, i) => (
+                <span className="legend-item" key={s.categoryId}>
+                  <span
+                    className="legend-dot"
+                    style={{ background: LINE_COLORS[i % LINE_COLORS.length] }}
+                  />
+                  {truncateLabel(s.name)}
+                </span>
+              ))}
+            </div>
+          </div>
           <CategoryTrendChart series={series} range={range} />
         </div>
       </div>
@@ -246,35 +315,51 @@ function MonthHeader({
 }) {
   return (
     <div className="dash-head">
-      <dl className="kpis">
-        <div className="kpi">
-          <dt>Einnahmen</dt>
-          <dd className={amountClass(s.income_cents)}>
-            {formatCents(s.income_cents)}
+      <dl className="stat-grid">
+        <div className="stat-card">
+          <span className="stat-icon">
+            <TrendingUp size={18} strokeWidth={1.5} />
+          </span>
+          <dd className="stat-value">
+            <AmountValue cents={s.income_cents} />
           </dd>
+          <dt className="stat-label">Einnahmen</dt>
         </div>
-        <div className="kpi">
-          <dt>Ausgaben</dt>
+        <div className="stat-card">
+          <span className="stat-icon">
+            <TrendingDown size={18} strokeWidth={1.5} />
+          </span>
           {/* Contract: expense_cents <= 0. Negation shows the magnitude in
               amount-red; unlike Math.abs it stays honest if that ever breaks. */}
-          <dd className={amountClass(s.expense_cents)}>
-            {formatCents(-s.expense_cents)}
+          <dd className="stat-value">
+            <AmountValue cents={-s.expense_cents} />
           </dd>
+          <dt className="stat-label">Ausgaben</dt>
         </div>
-        <div className="kpi">
-          <dt>Saldo</dt>
-          <dd className={amountClass(s.saldo_cents)}>
-            {formatCents(s.saldo_cents)}
+        <div className="stat-card featured">
+          <span className="stat-icon">
+            <Wallet size={18} strokeWidth={1.5} />
+          </span>
+          <dd className="stat-value">
+            <AmountValue cents={s.saldo_cents} />
           </dd>
+          <dt className="stat-label">Saldo</dt>
+          <span className="stat-affordance" aria-hidden="true">
+            <ArrowRight size={14} strokeWidth={2} />
+          </span>
         </div>
-        <div className="kpi">
-          <dt>Sparquote</dt>
-          <dd>{formatSavingsRate(s.savings_rate)}</dd>
+        <div className="stat-card">
+          <span className="stat-icon">
+            <PiggyBank size={18} strokeWidth={1.5} />
+          </span>
+          <dd className="stat-value">{formatSavingsRate(s.savings_rate)}</dd>
+          <dt className="stat-label">Sparquote</dt>
         </div>
       </dl>
       <p className="dash-sub">Umbuchungen: {formatCents(s.transfer_cents)}</p>
       {s.uncategorized_count > 0 && (
         <button type="button" className="warn-link" onClick={onGoToUncategorized}>
+          <AlertTriangle size={14} strokeWidth={1.5} />
           {s.uncategorized_count === 1
             ? `1 Buchung (${formatCents(s.uncategorized_cents)}) unkategorisiert`
             : `${s.uncategorized_count} Buchungen (${formatCents(s.uncategorized_cents)}) unkategorisiert`}{" "}
@@ -335,6 +420,9 @@ function CategoryBars({ items }: { items: CategorySum[] }) {
                     : amountClass(c.sumCents)
                 }`}
               >
+                {c.kind !== "transfer" && c.kind !== null && (
+                  <SignArrow cents={c.sumCents} />
+                )}{" "}
                 {formatCents(c.sumCents)}
               </span>
             </div>
@@ -360,12 +448,17 @@ function MonthsBarChart({ totals }: { totals: MonthTotals[] }) {
   return (
     <div className="chart">
       <ResponsiveContainer width="100%" height={220}>
-        <BarChart data={rows} margin={{ top: 4, right: 4, bottom: 0, left: 4 }}>
-          <CartesianGrid stroke={CHART_GRID} vertical={false} />
+        <BarChart
+          data={rows}
+          margin={{ top: 4, right: 4, bottom: 0, left: 4 }}
+          barGap={6}
+          barCategoryGap={20}
+        >
+          <CartesianGrid stroke={CHART_GRID} vertical={false} strokeDasharray="4 4" />
           <XAxis
             dataKey="label"
             tick={CHART_TICK}
-            axisLine={{ stroke: CHART_GRID }}
+            axisLine={false}
             tickLine={false}
           />
           <YAxis
@@ -378,12 +471,12 @@ function MonthsBarChart({ totals }: { totals: MonthTotals[] }) {
           <Tooltip
             formatter={tooltipCents}
             contentStyle={TOOLTIP_STYLE}
-            labelStyle={{ color: "#8b909a" }}
-            cursor={{ fill: "#23262d" }}
+            labelStyle={TOOLTIP_TEXT}
+            itemStyle={TOOLTIP_TEXT}
+            cursor={{ fill: "#f5f5f5" }}
           />
-          <Legend wrapperStyle={{ fontSize: 12 }} iconSize={10} />
-          <Bar dataKey="income" name="Einnahmen" fill={AMOUNT_POS} />
-          <Bar dataKey="expense" name="Ausgaben" fill={AMOUNT_NEG} />
+          <Bar dataKey="income" name="Einnahmen" fill={DATA_PRIMARY} barSize={8} radius={[4, 4, 4, 4]} />
+          <Bar dataKey="expense" name="Ausgaben" fill={DATA_SECONDARY} barSize={8} radius={[4, 4, 4, 4]} />
         </BarChart>
       </ResponsiveContainer>
     </div>
@@ -391,6 +484,14 @@ function MonthsBarChart({ totals }: { totals: MonthTotals[] }) {
 }
 
 /* --- Category trend line chart --------------------------------------------- */
+
+// The 5-line chart carries only one data token (--data-primary) at falling
+// opacity, so the 5 categories are told apart via the legend in the card
+// head (built from the same LINE_COLORS) rather than a Recharts <Legend>,
+// which would render below the chart instead of next to the title.
+function truncateLabel(name: string, max = 16): string {
+  return name.length > max ? `${name.slice(0, max - 1)}…` : name;
+}
 
 function CategoryTrendChart({
   series,
@@ -413,11 +514,11 @@ function CategoryTrendChart({
     <div className="chart">
       <ResponsiveContainer width="100%" height={240}>
         <LineChart data={rows} margin={{ top: 4, right: 4, bottom: 0, left: 4 }}>
-          <CartesianGrid stroke={CHART_GRID} vertical={false} />
+          <CartesianGrid stroke={CHART_GRID} vertical={false} strokeDasharray="4 4" />
           <XAxis
             dataKey="label"
             tick={CHART_TICK}
-            axisLine={{ stroke: CHART_GRID }}
+            axisLine={false}
             tickLine={false}
           />
           <YAxis
@@ -430,9 +531,9 @@ function CategoryTrendChart({
           <Tooltip
             formatter={tooltipCents}
             contentStyle={TOOLTIP_STYLE}
-            labelStyle={{ color: "#8b909a" }}
+            labelStyle={TOOLTIP_TEXT}
+            itemStyle={TOOLTIP_TEXT}
           />
-          <Legend wrapperStyle={{ fontSize: 12 }} iconSize={10} />
           {top.map((s, i) => (
             <Line
               key={s.categoryId}
@@ -442,7 +543,7 @@ function CategoryTrendChart({
               dataKey={String(s.categoryId)}
               name={s.name}
               stroke={LINE_COLORS[i % LINE_COLORS.length]}
-              strokeWidth={1.5}
+              strokeWidth={i === 0 ? 2 : 1.5}
               dot={false}
               activeDot={{ r: 3 }}
             />
@@ -465,51 +566,53 @@ function YearView({ state }: { state: LoadState<YearSummary> }) {
 
   const y = state.data;
   return (
-    <table className="year-table">
-      <thead>
-        <tr>
-          <th>Monat</th>
-          <th className="amount">Einnahmen</th>
-          <th className="amount">Ausgaben</th>
-          <th className="amount">Saldo</th>
-        </tr>
-      </thead>
-      <tbody>
-        {y.months.map((m) => (
-          <tr key={m.month}>
-            <td className="year-month">{monthName(m.month)}</td>
-            <td className={`amount ${amountClass(m.income_cents)}`}>
-              {formatCents(m.income_cents)}
+    <div className="card">
+      <table className="year-table">
+        <thead>
+          <tr>
+            <th>Monat</th>
+            <th className="amount">Einnahmen</th>
+            <th className="amount">Ausgaben</th>
+            <th className="amount">Saldo</th>
+          </tr>
+        </thead>
+        <tbody>
+          {y.months.map((m) => (
+            <tr key={m.month}>
+              <td className="year-month">{monthName(m.month)}</td>
+              <td className="amount">
+                <AmountValue cents={m.income_cents} />
+              </td>
+              <td className="amount">
+                <AmountValue cents={-m.expense_cents} />
+              </td>
+              <td className="amount">
+                <AmountValue cents={m.saldo_cents} />
+              </td>
+            </tr>
+          ))}
+        </tbody>
+        <tfoot>
+          <tr className="year-total">
+            <td>Gesamt {y.year}</td>
+            <td className="amount">
+              <AmountValue cents={y.income_cents} />
             </td>
-            <td className={`amount ${amountClass(m.expense_cents)}`}>
-              {formatCents(-m.expense_cents)}
+            <td className="amount">
+              <AmountValue cents={-y.expense_cents} />
             </td>
-            <td className={`amount ${amountClass(m.saldo_cents)}`}>
-              {formatCents(m.saldo_cents)}
+            <td className="amount">
+              <AmountValue cents={y.saldo_cents} />
             </td>
           </tr>
-        ))}
-      </tbody>
-      <tfoot>
-        <tr className="year-total">
-          <td>Gesamt {y.year}</td>
-          <td className={`amount ${amountClass(y.income_cents)}`}>
-            {formatCents(y.income_cents)}
-          </td>
-          <td className={`amount ${amountClass(y.expense_cents)}`}>
-            {formatCents(-y.expense_cents)}
-          </td>
-          <td className={`amount ${amountClass(y.saldo_cents)}`}>
-            {formatCents(y.saldo_cents)}
-          </td>
-        </tr>
-        <tr>
-          <td>Sparquote</td>
-          <td className="amount" colSpan={3}>
-            {formatSavingsRate(y.savings_rate)}
-          </td>
-        </tr>
-      </tfoot>
-    </table>
+          <tr>
+            <td>Sparquote</td>
+            <td className="amount" colSpan={3}>
+              {formatSavingsRate(y.savings_rate)}
+            </td>
+          </tr>
+        </tfoot>
+      </table>
+    </div>
   );
 }

@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { ArrowDown, ArrowUp } from "lucide-react";
 import type { GoalView as Goal } from "../lib/api";
 import {
   createGoal,
@@ -40,6 +41,13 @@ interface GoalFormValues {
 
 function errorMessage(err: unknown): string {
   return err instanceof Error ? err.message : "Unbekannter Fehler";
+}
+
+/** Small sign arrow, ≤14px, colored via currentColor from the parent's pos/neg class. */
+function SignArrow({ cents }: { cents: number }) {
+  if (cents > 0) return <ArrowUp size={14} strokeWidth={2} />;
+  if (cents < 0) return <ArrowDown size={14} strokeWidth={2} />;
+  return null;
 }
 
 export function GoalsView() {
@@ -175,7 +183,8 @@ export function GoalsView() {
       {surplusCents !== null && (
         <p className="goal-context">
           Überschuss {monthLabel(month)}:{" "}
-          <span className={`num ${amountClass(surplusCents)}`}>
+          <span className={`amount-value ${amountClass(surplusCents)}`}>
+            <SignArrow cents={surplusCents} />
             {formatCents(surplusCents)}
           </span>{" "}
           — so viel steht diesen Monat zum Zuweisen bereit.
@@ -329,7 +338,7 @@ function GoalForm({
             onChange={(e) => setDate(e.target.value)}
           />
         </div>
-        <button type="submit" className="action" disabled={busy}>
+        <button type="submit" className="btn-primary" disabled={busy}>
           {busy ? "Speichere …" : submitLabel}
         </button>
         {onCancel && (
@@ -367,12 +376,12 @@ function GoalCard({
   onAllocate: (amountCents: number) => void;
 }) {
   return (
-    <article className="goal">
+    <article className="card goal">
       <div className="goal-head">
         <div>
           <span className="goal-name">{goal.name}</span>
           {/* Not red: red is reserved for amounts. Overdue is a state, not a sum. */}
-          {goal.overdue && <span className="goal-flag">überfällig</span>}
+          {goal.overdue && <span className="badge-pill goal-flag">überfällig</span>}
           <div className="goal-meta">
             Ziel: <span className="num">{formatCents(goal.target_cents)}</span>
             {goal.target_date === null
@@ -388,7 +397,7 @@ function GoalCard({
               </span>
               <button
                 type="button"
-                className="action"
+                className="btn-primary"
                 disabled={busy}
                 onClick={onDelete}
               >
@@ -611,7 +620,7 @@ function AllocationRow({
           onChange={(e) => setInput(e.target.value)}
           placeholder="0 = entfernen"
         />
-        <button type="submit" className="action" disabled={busy}>
+        <button type="submit" className="btn-primary" disabled={busy}>
           {busy ? "Speichere …" : "Zuweisen"}
         </button>
         <span className="goal-row-result">

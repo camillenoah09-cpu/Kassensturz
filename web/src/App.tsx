@@ -1,4 +1,13 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import {
+  ArrowLeftRight,
+  Inbox,
+  LayoutDashboard,
+  Sparkles,
+  Target,
+  Upload,
+  type LucideIcon,
+} from "lucide-react";
 import { getTransactions } from "./lib/api";
 import { AgentView } from "./views/AgentView";
 import { DashboardView } from "./views/DashboardView";
@@ -8,6 +17,15 @@ import { TransactionsView } from "./views/TransactionsView";
 import { UncategorizedView } from "./views/UncategorizedView";
 
 type View = "dashboard" | "goals" | "analyse" | "transactions" | "uncategorized" | "import";
+
+const NAV_ITEMS: Array<{ key: View; label: string; icon: LucideIcon }> = [
+  { key: "dashboard", label: "Dashboard", icon: LayoutDashboard },
+  { key: "goals", label: "Sparziele", icon: Target },
+  { key: "analyse", label: "Analyse", icon: Sparkles },
+  { key: "transactions", label: "Transaktionen", icon: ArrowLeftRight },
+  { key: "uncategorized", label: "Unkategorisiert", icon: Inbox },
+  { key: "import", label: "Import", icon: Upload },
+];
 
 export function App() {
   // The dashboard answers "Wo steht der Monat?" and must be the first thing
@@ -35,70 +53,46 @@ export function App() {
   }, [refreshUncatCount]);
 
   return (
-    <div className="app">
-      <header className="app-header">
-        <h1 className="app-title">Kassensturz</h1>
-        <nav className="nav">
-          <button
-            type="button"
-            className={view === "dashboard" ? "active" : ""}
-            onClick={() => setView("dashboard")}
-          >
-            Dashboard
-          </button>
-          <button
-            type="button"
-            className={view === "goals" ? "active" : ""}
-            onClick={() => setView("goals")}
-          >
-            Sparziele
-          </button>
-          <button
-            type="button"
-            className={view === "analyse" ? "active" : ""}
-            onClick={() => setView("analyse")}
-          >
-            Analyse
-          </button>
-          <button
-            type="button"
-            className={view === "transactions" ? "active" : ""}
-            onClick={() => setView("transactions")}
-          >
-            Transaktionen
-          </button>
-          <button
-            type="button"
-            className={view === "uncategorized" ? "active" : ""}
-            onClick={() => setView("uncategorized")}
-          >
-            Unkategorisiert
-            {uncatCount !== null && uncatCount > 0 && (
-              <span className="badge">{uncatCount}</span>
-            )}
-          </button>
-          <button
-            type="button"
-            className={view === "import" ? "active" : ""}
-            onClick={() => setView("import")}
-          >
-            Import
-          </button>
-        </nav>
-      </header>
+    <div className="shell">
+      <div className="frame">
+        <aside className="sidebar">
+          <p className="sidebar-title">Kassensturz</p>
+          <ul className="nav-list">
+            {NAV_ITEMS.map(({ key, label, icon: Icon }) => (
+              <li key={key}>
+                <button
+                  type="button"
+                  className={view === key ? "nav-item active" : "nav-item"}
+                  onClick={() => setView(key)}
+                >
+                  <span className="nav-icon">
+                    <Icon size={16} strokeWidth={1.5} />
+                  </span>
+                  <span className="nav-label">{label}</span>
+                  {key === "uncategorized" && uncatCount !== null && uncatCount > 0 && (
+                    <span className="nav-badge">{uncatCount}</span>
+                  )}
+                </button>
+              </li>
+            ))}
+          </ul>
+        </aside>
 
-      {view === "dashboard" && (
-        <DashboardView onGoToUncategorized={() => setView("uncategorized")} />
-      )}
-      {view === "goals" && <GoalsView />}
-      {view === "analyse" && <AgentView />}
-      {view === "import" && <ImportView onDataChanged={refreshUncatCount} />}
-      {view === "transactions" && (
-        <TransactionsView onDataChanged={refreshUncatCount} />
-      )}
-      {view === "uncategorized" && (
-        <UncategorizedView onDataChanged={refreshUncatCount} />
-      )}
+        <main className="main">
+          {view === "dashboard" && (
+            <DashboardView onGoToUncategorized={() => setView("uncategorized")} />
+          )}
+          {view === "goals" && <GoalsView />}
+          {view === "analyse" && <AgentView />}
+          {view === "import" && <ImportView onDataChanged={refreshUncatCount} />}
+          {view === "transactions" && (
+            <TransactionsView onDataChanged={refreshUncatCount} />
+          )}
+          {view === "uncategorized" && (
+            <UncategorizedView onDataChanged={refreshUncatCount} />
+          )}
+        </main>
+      </div>
     </div>
   );
 }
