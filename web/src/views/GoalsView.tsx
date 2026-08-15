@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ArrowDown, ArrowUp } from "lucide-react";
+import { useI18n } from "../i18n/context";
 import type { GoalView as Goal } from "../lib/api";
 import {
   createGoal,
@@ -9,14 +10,9 @@ import {
   patchGoal,
   putAllocation,
 } from "../lib/api";
-import {
-  amountClass,
-  centsToInput,
-  formatCents,
-  formatPercent,
-} from "../lib/format";
+import { amountClass } from "../lib/format";
 import { monthsNeeded, projectedTargetMonth } from "../lib/goalsMath";
-import { currentMonth, monthLabel, monthLabelFromDate } from "../lib/month";
+import { currentMonth } from "../lib/month";
 import { parseEuroToCents } from "../lib/parseEuro";
 
 /**
@@ -39,10 +35,6 @@ interface GoalFormValues {
   targetDate: string | null;
 }
 
-function errorMessage(err: unknown): string {
-  return err instanceof Error ? err.message : "Unbekannter Fehler";
-}
-
 /** Small sign arrow, ≤14px, colored via currentColor from the parent's pos/neg class. */
 function SignArrow({ cents }: { cents: number }) {
   if (cents > 0) return <ArrowUp size={14} strokeWidth={2} />;
@@ -51,6 +43,7 @@ function SignArrow({ cents }: { cents: number }) {
 }
 
 export function GoalsView() {
+  const { m, fmt } = useI18n();
   // Frozen for the lifetime of the view: every remaining-month figure on screen
   // must refer to the same month, even if the tab lives past midnight on the 1st.
   const [month] = useState(currentMonth());
@@ -66,6 +59,17 @@ export function GoalsView() {
   const [busyIds, setBusyIds] = useState<ReadonlySet<number>>(new Set());
   const [actionError, setActionError] = useState<string | null>(null);
 
+  // The catalog behind a ref so the stable `load` callback below can read the
+  // CURRENT language without taking `m` as a dependency — as a dependency it
+  // would rebuild `load`, re-run its effect and refetch every goal on a mere
+  // language switch.
+  const mRef = useRef(m);
+  mRef.current = m;
+
+  function errorMessage(err: unknown): string {
+    return err instanceof Error ? err.message : mRef.current.common.unknownError;
+  }
+
   // Only the newest load may write state: reloads after a mutation can overlap
   // and resolve out of order. The cleanup bumps the counter, which also covers
   // unmount.
@@ -77,7 +81,11 @@ export function GoalsView() {
       if (mine === loadSeq.current) setState({ status: "ready", goals });
     } catch (err) {
       if (mine === loadSeq.current) {
-        setState({ status: "error", message: errorMessage(err) });
+        setState({
+          status: "error",
+          message:
+            err instanceof Error ? err.message : mRef.current.common.unknownError,
+        });
       }
     }
   }, [month]);
@@ -167,7 +175,7 @@ export function GoalsView() {
   return (
     <section>
       <div className="view-head">
-        <h2>Sparziele</h2>
+        <h2>{m.goals.title}</h2>
         {state.status === "ready" && goals.length > 0 && (
           <button
             type="button"
@@ -175,49 +183,49 @@ export function GoalsView() {
             aria-expanded={showCreateForm}
             onClick={() => setShowCreateForm((v) => !v)}
           >
-            Neues Ziel
+            {m.goals.newGoal}
           </button>
         )}
       </div>
 
       {surplusCents !== null && (
         <p className="goal-context">
-          Überschuss {monthLabel(month)}:{" "}
+          {m.goals.surplus(fmt.monthLabel(month))}{" "}
           <span className={`amount-value ${amountClass(surplusCents)}`}>
             <SignArrow cents={surplusCents} />
-            {formatCents(surplusCents)}
+            {fmt.cents(surplusCents)}
           </span>{" "}
-          — so viel steht diesen Monat zum Zuweisen bereit.
+          {m.goals.surplusHint}
         </p>
       )}
 
-      {state.status === "loading" && <p className="state">Lade Sparziele …</p>}
+      {state.status === "loading" && <p className="state">{m.goals.loading}</p>}
 
       {state.status === "error" && (
-        <p className="state error">Fehler beim Laden: {state.message}</p>
+        <p className="state error">{m.common.loadError(state.message)}</p>
       )}
 
       {state.status === "ready" && goals.length === 0 && (
-        <p className="state">Noch kein Sparziel — leg dein erstes an.</p>
+        <p className="state">{m.goals.empty}</p>
       )}
 
       {formVisible && (
         <GoalForm
-          submitLabel="Ziel anlegen"
+          submitLabel={m.goals.createGoal}
           busy={creating}
           onSubmit={(values) => void handleCreate(values)}
           onCancel={showCreateForm ? () => setShowCreateForm(false) : undefined}
         />
       )}
 
-      {actionError && <p className="state error">Fehler: {actionError}</p>}
+      {actionError && <p className="state error">{m.common.error(actionError)}</p>}
 
       {goals.map((goal) =>
         editingId === goal.id ? (
           <GoalForm
             key={goal.id}
             goal={goal}
-            submitLabel="Änderungen speichern"
+            submitLabel={m.goals.saveChanges}
             busy={busyIds.has(goal.id)}
             onSubmit={(values) => void handleEdit(goal.id, values)}
             onCancel={() => setEditingId(null)}
@@ -255,6 +263,10 @@ export function GoalsView() {
  * exclusively through parseEuroToCents, prefilling through centsToInput, so the
  * round-trip cannot drift. The date input yields "YYYY-MM-DD" and is passed
  * through verbatim; empty means "no deadline" (null), which on PATCH clears it.
+ *
+ * Language-safe both ways: the prefill follows the active language ("1.200,00"
+ * vs "1,200.00") and parseEuroToCents reads BOTH conventions, so switching
+ * language with a filled form cannot change the amount it submits.
  */
 function GoalForm({
   goal,
@@ -269,9 +281,10 @@ function GoalForm({
   onSubmit: (values: GoalFormValues) => void;
   onCancel?: () => void;
 }) {
+  const { m, fmt } = useI18n();
   const [name, setName] = useState(goal?.name ?? "");
   const [amount, setAmount] = useState(
-    goal === undefined ? "" : centsToInput(goal.target_cents),
+    goal === undefined ? "" : fmt.centsToInput(goal.target_cents),
   );
   const [date, setDate] = useState(goal?.target_date ?? "");
   const [error, setError] = useState<string | null>(null);
@@ -282,16 +295,16 @@ function GoalForm({
     if (busy) return;
     const trimmed = name.trim();
     if (trimmed === "") {
-      setError("Name fehlt.");
+      setError(m.goals.errNameMissing);
       return;
     }
     const targetCents = parseEuroToCents(amount);
     if (targetCents === null) {
-      setError("Zielbetrag nicht lesbar — z. B. „1.200“, „1200,50“ oder „1200.50“.");
+      setError(m.goals.errAmountUnreadable);
       return;
     }
     if (targetCents <= 0) {
-      setError("Zielbetrag muss größer als 0,00 € sein.");
+      setError(m.goals.errAmountNotPositive);
       return;
     }
     setError(null);
@@ -302,7 +315,7 @@ function GoalForm({
     <form className="inline-form" onSubmit={handleSubmit}>
       <div className="form-row">
         <div>
-          <label htmlFor={`${idPrefix}-name`}>Name</label>
+          <label htmlFor={`${idPrefix}-name`}>{m.common.name}</label>
           <input
             id={`${idPrefix}-name`}
             type="text"
@@ -310,12 +323,12 @@ function GoalForm({
             size={24}
             value={name}
             onChange={(e) => setName(e.target.value)}
-            placeholder="z. B. Notgroschen"
+            placeholder={m.goals.namePlaceholder}
           />
         </div>
         <div>
           <label htmlFor={`${idPrefix}-amount`}>
-            Zielbetrag <span className="hint">(Euro)</span>
+            {m.goals.targetAmount} <span className="hint">{m.common.euroHint}</span>
           </label>
           <input
             id={`${idPrefix}-amount`}
@@ -324,12 +337,12 @@ function GoalForm({
             size={12}
             value={amount}
             onChange={(e) => setAmount(e.target.value)}
-            placeholder="1.200,00"
+            placeholder={m.goals.amountPlaceholder}
           />
         </div>
         <div>
           <label htmlFor={`${idPrefix}-date`}>
-            Zieldatum <span className="hint">(optional)</span>
+            {m.goals.targetDate} <span className="hint">{m.common.optional}</span>
           </label>
           <input
             id={`${idPrefix}-date`}
@@ -339,11 +352,11 @@ function GoalForm({
           />
         </div>
         <button type="submit" className="btn-primary" disabled={busy}>
-          {busy ? "Speichere …" : submitLabel}
+          {busy ? m.common.saving : submitLabel}
         </button>
         {onCancel && (
           <button type="button" className="link" onClick={onCancel} disabled={busy}>
-            Abbrechen
+            {m.common.cancel}
           </button>
         )}
       </div>
@@ -375,33 +388,33 @@ function GoalCard({
   onDelete: () => void;
   onAllocate: (amountCents: number) => void;
 }) {
+  const { m, fmt } = useI18n();
   return (
     <article className="card goal">
       <div className="goal-head">
         <div>
           <span className="goal-name">{goal.name}</span>
           {/* Not red: red is reserved for amounts. Overdue is a state, not a sum. */}
-          {goal.overdue && <span className="badge-pill goal-flag">überfällig</span>}
+          {goal.overdue && <span className="badge-pill goal-flag">{m.goals.overdue}</span>}
           <div className="goal-meta">
-            Ziel: <span className="num">{formatCents(goal.target_cents)}</span>
+            {m.goals.goalTarget}{" "}
+            <span className="num">{fmt.cents(goal.target_cents)}</span>
             {goal.target_date === null
-              ? " · kein Zieldatum"
-              : ` · Zieldatum: ${monthLabelFromDate(goal.target_date)}`}
+              ? m.goals.noTargetDate
+              : m.goals.targetDateIs(fmt.monthLabelFromDate(goal.target_date))}
           </div>
         </div>
         <div className="goal-actions">
           {confirmingDelete ? (
             <>
-              <span className="goal-confirm">
-                Ziel samt allen Zuweisungen löschen?
-              </span>
+              <span className="goal-confirm">{m.goals.confirmDelete}</span>
               <button
                 type="button"
                 className="btn-primary"
                 disabled={busy}
                 onClick={onDelete}
               >
-                {busy ? "Lösche …" : "Wirklich löschen?"}
+                {busy ? m.goals.deleting : m.goals.confirmDeleteButton}
               </button>
               <button
                 type="button"
@@ -409,13 +422,13 @@ function GoalCard({
                 disabled={busy}
                 onClick={onCancelDelete}
               >
-                Abbrechen
+                {m.common.cancel}
               </button>
             </>
           ) : (
             <>
               <button type="button" className="link" disabled={busy} onClick={onEdit}>
-                Bearbeiten
+                {m.goals.edit}
               </button>
               <button
                 type="button"
@@ -423,7 +436,7 @@ function GoalCard({
                 disabled={busy}
                 onClick={onAskDelete}
               >
-                Löschen
+                {m.goals.delete}
               </button>
             </>
           )}
@@ -443,6 +456,7 @@ function GoalCard({
  * Monate". Rendered verbatim from required_monthly_cents — never recomputed.
  */
 function RequiredRate({ goal }: { goal: Goal }) {
+  const { m, fmt } = useI18n();
   const rate = goal.required_monthly_cents;
 
   if (rate === null) {
@@ -452,31 +466,28 @@ function RequiredRate({ goal }: { goal: Goal }) {
     if (goal.target_date === null) {
       return (
         <div className="goal-rate">
-          <span className="goal-rate-label">Nötige Rate</span>
+          <span className="goal-rate-label">{m.goals.requiredRate}</span>
           <span className="goal-rate-value">—</span>
-          <span className="goal-rate-sub">
-            kein Zieldatum gesetzt — ohne Termin gibt es keine Rate
-          </span>
+          <span className="goal-rate-sub">{m.goals.noDateNoRate}</span>
         </div>
       );
     }
     if (goal.remaining_cents > 0) {
       return (
         <div className="goal-rate">
-          <span className="goal-rate-label">Es fehlen noch</span>
-          <span className="goal-rate-value">{formatCents(goal.remaining_cents)}</span>
+          <span className="goal-rate-label">{m.goals.stillMissing}</span>
+          <span className="goal-rate-value">{fmt.cents(goal.remaining_cents)}</span>
           <span className="goal-rate-sub">
-            kein offener Monat mehr bis {monthLabelFromDate(goal.target_date)} — keine
-            Rate berechenbar
+            {m.goals.noOpenMonth(fmt.monthLabelFromDate(goal.target_date))}
           </span>
         </div>
       );
     }
     return (
       <div className="goal-rate">
-        <span className="goal-rate-label">Nötige Rate</span>
+        <span className="goal-rate-label">{m.goals.requiredRate}</span>
         <span className="goal-rate-value">—</span>
-        <span className="goal-rate-sub">Ziel erreicht — nichts mehr nötig</span>
+        <span className="goal-rate-sub">{m.goals.reached}</span>
       </div>
     );
   }
@@ -484,24 +495,26 @@ function RequiredRate({ goal }: { goal: Goal }) {
   const months = goal.months_remaining ?? 0; // non-null whenever rate is non-null
   return (
     <div className="goal-rate">
-      <span className="goal-rate-label">Nötige Rate</span>
+      <span className="goal-rate-label">{m.goals.requiredRate}</span>
       <span className="goal-rate-value">
-        {formatCents(rate)} <span className="goal-rate-unit">/ Monat</span>
+        {fmt.cents(rate)} <span className="goal-rate-unit">{m.goals.perMonth}</span>
       </span>
       <span className="goal-rate-sub">
         {rate === 0
-          ? "Ziel bereits erreicht — nichts mehr nötig"
-          : `noch ${months} ${months === 1 ? "offener Monat" : "offene Monate"}${
+          ? m.goals.alreadyReached
+          : m.goals.openMonths(
+              months,
               goal.target_date === null
-                ? ""
-                : ` bis ${monthLabelFromDate(goal.target_date)}`
-            }`}
+                ? null
+                : fmt.monthLabelFromDate(goal.target_date),
+            )}
       </span>
     </div>
   );
 }
 
 function Progress({ goal }: { goal: Goal }) {
+  const { m, fmt } = useI18n();
   // The bar clamps; the percentage does not — over-saving stays visible.
   const percent = Math.min(100, Math.max(0, goal.progress * 100));
   return (
@@ -510,10 +523,11 @@ function Progress({ goal }: { goal: Goal }) {
         <span className="cat-bar-fill" style={{ width: `${percent}%` }} />
       </span>
       <span className="goal-progress-text">
-        <span className="num">{formatCents(goal.saved_cents)}</span> von{" "}
-        <span className="num">{formatCents(goal.target_cents)}</span> (
-        {formatPercent(goal.progress)}) · noch{" "}
-        <span className="num">{formatCents(goal.remaining_cents)}</span>
+        <span className="num">{fmt.cents(goal.saved_cents)}</span>{" "}
+        {m.goals.progressOf}{" "}
+        <span className="num">{fmt.cents(goal.target_cents)}</span> (
+        {fmt.percent(goal.progress)}) {m.goals.progressStill}{" "}
+        <span className="num">{fmt.cents(goal.remaining_cents)}</span>
       </span>
     </div>
   );
@@ -525,6 +539,7 @@ function Progress({ goal }: { goal: Goal }) {
  * number does not jump after the next reload.
  */
 function WhatIf({ goal, month }: { goal: Goal; month: string }) {
+  const { m, fmt } = useI18n();
   const [input, setInput] = useState("");
   // Derived from allocations[], not a server field: if this month is already
   // allocated, the projected payments start next month (inclusive window,
@@ -533,30 +548,28 @@ function WhatIf({ goal, month }: { goal: Goal; month: string }) {
 
   function result(): string {
     if (input.trim() === "") {
-      return "Rate eintragen, um den Zielmonat zu sehen.";
+      return m.goals.whatIfPrompt;
     }
     const monthly = parseEuroToCents(input);
     if (monthly === null) {
-      return "Betrag nicht lesbar — z. B. „150“ oder „150,00“.";
+      return m.goals.whatIfUnreadable;
     }
     if (monthly <= 0) {
-      return "Mit 0,00 € pro Monat wird das Ziel nie erreicht.";
+      return m.goals.whatIfZero;
     }
     const needed = monthsNeeded(goal.target_cents, goal.saved_cents, monthly);
-    if (needed === 0) return "Ziel ist bereits erreicht.";
+    if (needed === 0) return m.goals.whatIfDone;
     const reached = projectedTargetMonth(month, needed, currentMonthAllocated);
     if (needed === null || reached === null) {
-      return "Mit dieser Rate wird das Ziel nie erreicht.";
+      return m.goals.whatIfNever;
     }
-    return `Mit ${formatCents(monthly)} / Monat: Ziel erreicht im ${monthLabel(
-      reached,
-    )} (${needed} ${needed === 1 ? "Monat" : "Monate"}).`;
+    return m.goals.whatIfResult(fmt.cents(monthly), fmt.monthLabel(reached), needed);
   }
 
   return (
     <div className="goal-row">
       <label htmlFor={`whatif-${goal.id}`}>
-        Rate ändern <span className="hint">(Euro)</span>
+        {m.goals.whatIf} <span className="hint">{m.common.euroHint}</span>
       </label>
       <input
         id={`whatif-${goal.id}`}
@@ -565,7 +578,7 @@ function WhatIf({ goal, month }: { goal: Goal; month: string }) {
         size={10}
         value={input}
         onChange={(e) => setInput(e.target.value)}
-        placeholder="150,00"
+        placeholder={m.goals.whatIfPlaceholder}
       />
       <span className="goal-row-result">{result()}</span>
     </div>
@@ -583,6 +596,7 @@ function AllocationRow({
   busy: boolean;
   onAllocate: (amountCents: number) => void;
 }) {
+  const { m, fmt } = useI18n();
   const [input, setInput] = useState("");
   const [error, setError] = useState<string | null>(null);
   const thisMonth = goal.allocations.find((a) => a.month === month) ?? null;
@@ -592,11 +606,11 @@ function AllocationRow({
     if (busy) return;
     const amountCents = parseEuroToCents(input);
     if (amountCents === null) {
-      setError("Betrag nicht lesbar — z. B. „100“ oder „100,50“.");
+      setError(m.goals.allocErrUnreadable);
       return;
     }
     if (amountCents < 0) {
-      setError("Negative Zuweisungen gibt es nicht.");
+      setError(m.goals.allocErrNegative);
       return;
     }
     setError(null);
@@ -608,7 +622,8 @@ function AllocationRow({
     <>
       <form className="goal-row" onSubmit={handleSubmit}>
         <label htmlFor={`alloc-${goal.id}`}>
-          Diesen Monat zuweisen <span className="hint">({monthLabel(month)})</span>
+          {m.goals.allocate}{" "}
+          <span className="hint">({fmt.monthLabel(month)})</span>
         </label>
         <input
           id={`alloc-${goal.id}`}
@@ -618,19 +633,19 @@ function AllocationRow({
           value={input}
           disabled={busy}
           onChange={(e) => setInput(e.target.value)}
-          placeholder="0 = entfernen"
+          placeholder={m.goals.allocatePlaceholder}
         />
         <button type="submit" className="btn-primary" disabled={busy}>
-          {busy ? "Speichere …" : "Zuweisen"}
+          {busy ? m.common.saving : m.goals.allocateButton}
         </button>
         <span className="goal-row-result">
           {thisMonth === null ? (
-            <>Noch nichts zugewiesen. „0“ entfernt eine Zuweisung wieder.</>
+            m.goals.allocNone
           ) : (
             <>
-              Aktuell zugewiesen:{" "}
-              <span className="num">{formatCents(thisMonth.amount_cents)}</span> —
-              Eingabe überschreibt, „0“ entfernt.
+              {m.goals.allocCurrent}{" "}
+              <span className="num">{fmt.cents(thisMonth.amount_cents)}</span>{" "}
+              {m.goals.allocOverwrite}
             </>
           )}
         </span>
@@ -640,8 +655,8 @@ function AllocationRow({
         <ul className="goal-allocations">
           {goal.allocations.map((a) => (
             <li key={a.id}>
-              <span className="goal-alloc-month">{monthLabel(a.month)}</span>
-              <span className="num">{formatCents(a.amount_cents)}</span>
+              <span className="goal-alloc-month">{fmt.monthLabel(a.month)}</span>
+              <span className="num">{fmt.cents(a.amount_cents)}</span>
             </li>
           ))}
         </ul>

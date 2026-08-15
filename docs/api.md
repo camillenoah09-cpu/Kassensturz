@@ -75,6 +75,13 @@ interface ApiError { error: string; }
 ### GET /api/health
 Response `200`: `{ ok: true }`
 
+### GET /api/config
+Response `200`: `{ defaultLang: "de" | "en" }`
+
+Anzeige-Defaults fürs Frontend, keine Daten, kein DB-Zugriff. Einziger Konsument ist der Sprach-Bootstrap in `web/src/main.tsx` (Phase 7): Er fragt einmal vor dem ersten Rendern, **nur wenn im `localStorage` keine Wahl steht** — eine getroffene Wahl gewinnt immer und kommt ohne Request aus.
+
+`defaultLang` kommt aus der Umgebungsvariablen `KASSENSTURZ_DEFAULT_LANG` (Groß-/Kleinschreibung und umgebende Leerzeichen egal). Nicht gesetzt oder unbekannter Wert → `"de"`; die Route antwortet nie mit einem Fehler, weil ein Konfigurations-Schluckauf den Start der App nicht verhindern darf. Der öffentliche Demo-Deploy setzt `en` (docs/deploy.md), Noahs Mac setzt die Variable nie.
+
 ### GET /api/accounts
 Response `200`: `Account[]` (aufsteigend nach id; Seed enthält „Girokonto").
 

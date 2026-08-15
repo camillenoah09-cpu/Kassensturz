@@ -112,3 +112,43 @@ describe("formatCentsAxis", () => {
     expect(norm(formatCentsAxis(-50000))).toBe("-500 €");
   });
 });
+
+/* --- English display (phase 7) --------------------------------------------- */
+
+describe("englische Formatierung", () => {
+  it("formatiert Beträge im en-GB-Stil, weiterhin in Euro", () => {
+    expect(norm(formatCents(123456789, "en"))).toBe("€1,234,567.89");
+    expect(norm(formatCents(-4599, "en"))).toBe("-€45.99");
+    expect(norm(formatCents(0, "en"))).toBe("€0.00");
+  });
+
+  it("faltet negatives Null auch im Englischen", () => {
+    expect(norm(formatCents(-0, "en"))).toBe("€0.00");
+    expect(norm(centsToInput(-0, "en"))).toBe("0.00");
+  });
+
+  it("nutzt im Englischen Punkt als Dezimal- und Komma als Tausendertrenner", () => {
+    expect(norm(centsToInput(120000, "en"))).toBe("1,200.00");
+    expect(norm(centsToInput(10910, "en"))).toBe("109.10");
+    expect(norm(centsToInput(5, "en"))).toBe("0.05");
+  });
+
+  it("setzt das Währungszeichen der Achse vorn, das Minus davor", () => {
+    expect(norm(formatCentsAxis(50000, "en"))).toBe("€500");
+    expect(norm(formatCentsAxis(123456, "en"))).toBe("€1.2k");
+    // Not "€-2.5k": the sign has to move outside the symbol.
+    expect(norm(formatCentsAxis(-250000, "en"))).toBe("-€2.5k");
+    expect(norm(formatCentsAxis(-50000, "en"))).toBe("-€500");
+  });
+
+  it("rundet Prozente unverändert, nur ohne schmales Leerzeichen", () => {
+    expect(norm(formatPercent(0.183, "en"))).toBe("18%");
+    expect(norm(formatSavingsRate(-0.25, "en"))).toBe("-25%");
+    expect(formatSavingsRate(null, "en")).toBe("—");
+  });
+
+  it("bleibt ohne Sprachangabe bei Deutsch (Aufrufvertrag vor Phase 7)", () => {
+    expect(norm(formatCents(1234))).toBe(norm(formatCents(1234, "de")));
+    expect(norm(centsToInput(120000))).toBe("1.200,00");
+  });
+});

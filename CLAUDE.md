@@ -38,7 +38,7 @@ Wer etwas ändert, aktualisiert die betroffene Datei **im selben Zug**.
 4. **Dedup per Hash:** SHA-256 über (booking_date, amount_cents, purpose, counterparty) als UNIQUE-Spalte. Re-Import derselben Datei muss idempotent sein.
 5. **Kategorisierung ist regelbasiert** — deterministisch, offline, erklärbar. Auch weiterhin **keine KI-Kategorisierung**: der Agent aus Phase 5 analysiert und berät, er kategorisiert nicht und schreibt überhaupt nichts in die DB. Vorschläge des Modells werden Buttons, die Noah klickt; geschrieben wird ausschließlich über die bestehenden, getesteten Endpunkte.
 6. SQL nur mit prepared statements, nie String-Konkatenation.
-7. UI-Texte Deutsch, Code und Kommentare Englisch.
+7. **Code und Kommentare Englisch. UI-Texte Deutsch — und seit Phase 7 zusätzlich Englisch, umschaltbar.** Deutsch bleibt die Ausgangssprache: neue UI-Texte werden auf Deutsch geschrieben und in `web/src/i18n/messages.ts` gepflegt, aus dem der englische Katalog typisiert abgeleitet wird (ein fehlender englischer Text ist ein Compile-Fehler, kein leerer Fleck). Keine Texte direkt ins JSX; Formatierung und Monatsnamen laufen über `useI18n().fmt`, nie über `formatCents`/`monthLabel` direkt. Nicht übersetzt und so gewollt: Agent-Berichte, Server-Fehlermeldungen, Kategorienamen in der DB (Begründung: decisions.md 2026-08-15).
 8. Ein Feature = ein Commit mit klarer Message. **Phasen-Gates aus PLAN.md sind bindend:** erst wenn Noah das Gate manuell bestätigt, beginnt die nächste Phase.
 
 ## Design-Richtung (web/)

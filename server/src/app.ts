@@ -5,6 +5,7 @@ import type { Database } from "better-sqlite3";
 import { PRESETS, getPreset } from "./import/presets";
 import { HeaderNotFoundError, PresetMismatchError, importCsv } from "./import/service";
 import { applyRulesToUncategorized, isRegexPattern } from "./rules/engine";
+import { resolveDefaultLang } from "./lib/lang";
 import { MONTH_FILTER_SQL, MONTH_RE } from "./lib/months";
 import { createSummaryRoutes } from "./summary";
 import { createGoalRoutes } from "./goals";
@@ -35,6 +36,10 @@ export function createApp(db: Database): Hono {
   app.notFound((c) => c.json({ error: "Not found" }, 404));
 
   app.get("/api/health", (c) => c.json({ ok: true }));
+
+  // Display defaults for the frontend — no data, no DB access. Its only consumer
+  // is the language bootstrap in web/src/main.tsx (phase 7).
+  app.get("/api/config", (c) => c.json({ defaultLang: resolveDefaultLang() }));
 
   // --- summary (Phase 2 aggregation, see src/summary.ts) ----------------------
 

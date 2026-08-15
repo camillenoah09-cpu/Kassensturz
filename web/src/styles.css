@@ -148,6 +148,46 @@ select {
   font-variant-numeric: tabular-nums;
 }
 
+/* --- Language switch ------------------------------------------------------ */
+
+/* Sits directly under the nav, NOT pushed to the foot of the sidebar: .frame
+   stretches the sidebar to the full document height, so `margin-top: auto`
+   would park the switch below the fold on any long view — exactly where a
+   visitor who needs it would never look. Kept smaller than a .nav-item (28px
+   vs 48px) so it reads as a setting rather than a seventh destination.
+   Same segmented treatment as .nav-item.active (--ink / --inverse) because it
+   IS the same idea: one option of a small set is currently on. */
+.lang-switch {
+  margin-top: 20px;
+  display: flex;
+  gap: 2px;
+  padding: 3px;
+  border-radius: var(--r-pill);
+  background: var(--surface-sunken);
+}
+
+.lang-option {
+  flex: 1;
+  height: 28px;
+  border: none;
+  border-radius: var(--r-pill);
+  background: transparent;
+  color: var(--ink-muted);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  cursor: pointer;
+}
+
+.lang-option:hover {
+  color: var(--ink);
+}
+
+.lang-option.active {
+  background: var(--ink);
+  color: var(--inverse);
+}
+
 /* --- Main content area ---------------------------------------------------- */
 
 .main {

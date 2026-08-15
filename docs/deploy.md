@@ -19,6 +19,7 @@ Diese Anleitung deckt zwei Dinge ab: was der Code automatisch tut (nichts davon 
 | `DEMO_SEED` | **ja** | `true` | Befüllt eine leere DB beim Start mit Fake-Daten. Ohne diese Variable bleibt die App leer — und Noahs Mac setzt sie nie, kann seine echte DB also nie treffen. |
 | `HOST` | **ja** | `0.0.0.0` | Ohne das bindet der Server nur auf `127.0.0.1` *innerhalb* des Containers — von außen unerreichbar, Railway kann nicht durchrouten. |
 | `ANTHROPIC_API_KEY` | für den KI-Agenten | `sk-ant-...` von [platform.claude.com](https://platform.claude.com) | Schaltet den echten API-Pfad frei (statt des lokalen Abo-Wegs). **Das erste Secret, das dieses Projekt je hatte** — nie in `.env`, nie committen, nur als Deploy-Secret bei Railway. |
+| `KASSENSTURZ_DEFAULT_LANG` | **ja, für die Demo** | `en` | Zwei Wirkungen: die Sprache, in der die Oberfläche beim **ersten** Aufruf startet (wer umschaltet, überschreibt das dauerhaft im eigenen Browser via `localStorage`), **und** die Sprache der Demo-Daten selbst — Empfänger, Verwendungszwecke, Sparziel-Name und die zwei vorbereiteten Berichte. Nicht gesetzt → Deutsch, deshalb bleibt Noahs Mac unverändert. Unbekannter Wert → ebenfalls Deutsch, kein Fehler. **Achtung:** Die Daten entstehen beim Seed, also beim Start mit leerer DB — eine Änderung dieser Variablen wirkt auf die Daten erst beim nächsten Neustart (was hier ohnehin jeder Redeploy tut, da es kein Volume gibt). |
 | `AGENT_DAILY_LIMIT` | optional | Zahl, Default `20` | Tagesobergrenze für echte Modellaufrufe. |
 | `PORT` | nein | — | Setzt Railway automatisch, der Code liest es bereits (`index.ts`). |
 
@@ -29,11 +30,11 @@ Ich kann das Repo vorbereiten, aber keinen Account bei einem Drittanbieter für 
 1. **API-Key erzeugen:** [platform.claude.com](https://platform.claude.com) → Account/Organisation mit Guthaben → API-Key anlegen. Falls die Console ein Budget-/Ausgabenlimit pro Key oder Workspace anbietet, dort direkt ein niedriges Limit setzen — zusätzlich zum `AGENT_DAILY_LIMIT` im Code, nicht statt dessen.
 2. **Railway-Account** unter [railway.app](https://railway.app) anlegen (Login per GitHub ist am einfachsten, da direkt verknüpft).
 3. **Neues Projekt** → „Deploy from GitHub repo" → das Repo `camillenoah09-cpu/Kassensturz` auswählen (ggf. die Railway-GitHub-App erst für das Repo autorisieren, falls es privat ist).
-4. **Umgebungsvariablen setzen** (Projekt → Variables): `DEMO_SEED=true`, `HOST=0.0.0.0`, `ANTHROPIC_API_KEY=<dein Key>`, optional `AGENT_DAILY_LIMIT`.
+4. **Umgebungsvariablen setzen** (Projekt → Variables): `DEMO_SEED=true`, `HOST=0.0.0.0`, `KASSENSTURZ_DEFAULT_LANG=en`, `ANTHROPIC_API_KEY=<dein Key>`, optional `AGENT_DAILY_LIMIT`.
 5. **Kein Volume hinzufügen** — das ist Absicht (siehe oben), nicht vergessen.
 6. **Deploy auslösen** (passiert bei Schritt 3 meist automatisch; Railway nutzt `railway.json` im Repo für Build/Start-Kommando).
 7. **Domain prüfen:** Railway vergibt eine `*.up.railway.app`-URL automatisch (Settings → Networking → „Generate Domain", falls nicht automatisch geschehen).
-8. **Nach dem ersten Deploy verifizieren:** `<url>/api/health` → `{"ok":true}`; `<url>/` → die App mit sechs Monaten Fake-Daten; „Analyse" → „Neu erzeugen" klicken, um den echten API-Pfad einmal zu testen (kostet einen Aufruf vom Tageslimit).
+8. **Nach dem ersten Deploy verifizieren:** `<url>/api/health` → `{"ok":true}`; `<url>/api/config` → `{"defaultLang":"en"}`; `<url>/` → die App mit sechs Monaten Fake-Daten, **auf Englisch — samt Daten** (Transaktionen zeigen „Example Supermarket", nicht „REWE Markt"); in der Seitenleiste `DE` klicken → Oberfläche auf Deutsch, die Daten bleiben englisch (sie stehen so in der DB, siehe Tabelle oben); „Analyse" → „Neu erzeugen" klicken, um den echten API-Pfad einmal zu testen (kostet einen Aufruf vom Tageslimit).
 
 Danach: jeder Push auf den Branch, den Railway beobachtet, deployt automatisch neu (Standardverhalten) — und jeder Neustart setzt die Demo-Daten frisch.
 

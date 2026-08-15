@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ArrowDown, ArrowUp, ChevronLeft, ChevronRight } from "lucide-react";
+import { useI18n } from "../i18n/context";
+import type { Lang, Messages } from "../i18n/messages";
 import {
   createAgentReport,
   getAgentContext,
@@ -10,8 +12,8 @@ import {
   type GoalAgentReport,
   type MonthAgentReport,
 } from "../lib/api";
-import { amountClass, formatCents, formatSavingsRate } from "../lib/format";
-import { currentMonth, monthLabel, shiftMonth } from "../lib/month";
+import { amountClass } from "../lib/format";
+import { currentMonth, shiftMonth } from "../lib/month";
 
 /**
  * Agent view (phase 5). Two buttons and their results: analyse a month, plan a
@@ -21,6 +23,12 @@ import { currentMonth, monthLabel, shiftMonth } from "../lib/month";
  * The goal list comes from the agent context rather than GET /api/goals, so
  * this view shows exactly the numbers the agent is given. One request, and no
  * way for the two to drift apart.
+ *
+ * Language note (phase 7): the labels and chrome on this screen follow the
+ * language switch, the REPORT BODIES do not. Those are model output, written in
+ * German at generation time (agent/prompt.ts) and stored that way — translating
+ * them here would mean re-generating or machine-translating a text whose numbers
+ * were verified in German. Out of scope, and recorded in decisions.md.
  */
 
 type LoadState =
@@ -41,16 +49,18 @@ function isGoalReport(r: AgentReport): r is GoalAgentReport {
 
 /**
  * Estimated equivalent cost. Runs on the subscription, so this is never a
- * bill — labelled as an estimate wherever it appears.
+ * bill — labelled as an estimate wherever it appears. Two decimals with the
+ * language's own decimal mark; the currency is USD in both, because that is
+ * what the model is billed in.
  */
-function formatCost(micros: number): string {
-  const usd = micros / 1_000_000;
-  return `ca. ${usd.toFixed(2).replace(".", ",")} $`;
+function formatCost(micros: number, lang: Lang, m: Messages): string {
+  const usd = (micros / 1_000_000).toFixed(2);
+  return m.agent.cost(lang === "de" ? usd.replace(".", ",") : usd);
 }
 
-function reportMeta(report: AgentReport): string {
+function reportMeta(report: AgentReport, lang: Lang, m: Messages): string {
   const stamp = report.created_at.slice(0, 16).replace("T", " ");
-  return `${stamp} UTC · ${report.model} · ${formatCost(report.cost_usd_micros)}`;
+  return `${stamp} UTC · ${report.model} · ${formatCost(report.cost_usd_micros, lang, m)}`;
 }
 
 /** Small sign arrow, ≤14px, colored via currentColor from the parent's pos/neg class. */
@@ -61,6 +71,7 @@ function SignArrow({ cents }: { cents: number }) {
 }
 
 export function AgentView() {
+  const { m, fmt } = useI18n();
   const [month, setMonth] = useState<string>(currentMonth());
   const [state, setState] = useState<LoadState>({ status: "loading" });
   const [model, setModel] = useState<string | null>(null);
@@ -85,7 +96,7 @@ export function AgentView() {
       if (mine === seq.current) {
         setState({
           status: "error",
-          message: err instanceof Error ? err.message : "Unbekannter Fehler",
+          message: err instanceof Error ? err.message : m.common.unknownError,
         });
       }
     }
@@ -126,12 +137,12 @@ export function AgentView() {
           return { ...prev, reports: [...rest, report] };
         });
       } catch (err) {
-        setActionError(err instanceof Error ? err.message : "Unbekannter Fehler");
+        setActionError(err instanceof Error ? err.message : m.common.unknownError);
       } finally {
         setBusy(null);
       }
     },
-    [month]
+    [month, m]
   );
 
   return (
@@ -140,23 +151,23 @@ export function AgentView() {
         <button
           type="button"
           className="step"
-          onClick={() => setMonth((m) => shiftMonth(m, -1))}
-          aria-label="Vorheriger Monat"
+          onClick={() => setMonth((prev) => shiftMonth(prev, -1))}
+          aria-label={m.common.prevMonth}
         >
           <ChevronLeft size={16} strokeWidth={1.5} />
         </button>
-        <span className="dash-period">{monthLabel(month)}</span>
+        <span className="dash-period">{fmt.monthLabel(month)}</span>
         <button
           type="button"
           className="step"
-          onClick={() => setMonth((m) => shiftMonth(m, 1))}
-          aria-label="Nächster Monat"
+          onClick={() => setMonth((prev) => shiftMonth(prev, 1))}
+          aria-label={m.common.nextMonth}
         >
           <ChevronRight size={16} strokeWidth={1.5} />
         </button>
       </div>
 
-      {state.status === "loading" && <p className="state">Lade …</p>}
+      {state.status === "loading" && <p className="state">{m.agent.loading}</p>}
       {state.status === "error" && <p className="state error">{state.message}</p>}
 
       {state.status === "ready" && (
@@ -203,27 +214,32 @@ function PayloadNotice({
   open: boolean;
   onToggle: () => void;
 }) {
+  const { m, fmt } = useI18n();
   return (
     <div className="card agent-notice">
       <p>
-        Gesendet werden Summen, Kategorien, Empfängernamen und Sparziel-Zahlen —{" "}
-        <strong>keine Verwendungszwecke, IBANs oder Kontonamen</strong>.
-        {model !== null && <> Modell: {model}, über dein Claude-Abo.</>}
+        {m.agent.payloadIntro} <strong>{m.agent.payloadNever}</strong>.
+        {model !== null && <>{m.agent.payloadModel(model)}</>}
       </p>
       <p className="agent-notice-counts">
-        {context.trend.length} Monatssummen · {context.categories.length} Kategorien ·{" "}
-        {context.top_counterparties.length} Empfänger ·{" "}
-        {context.recurring.length} wiederkehrende Zahlungen · {context.goals.length} Sparziele
+        {m.agent.payloadCounts({
+          months: context.trend.length,
+          categories: context.categories.length,
+          counterparties: context.top_counterparties.length,
+          recurring: context.recurring.length,
+          goals: context.goals.length,
+        })}
       </p>
       {context.unnamed_outflow.count > 0 && (
         <p className="agent-notice-counts">
-          Dazu {context.unnamed_outflow.count} Buchungen ohne Empfängerfeld (
-          {formatCents(context.unnamed_outflow.sum_cents)}) — die Bank liefert dort keinen Namen.
-          Sie zählen in den Summen mit, aber der Agent kann sie nur über die Kategorie beurteilen.
+          {m.agent.unnamedOutflow(
+            context.unnamed_outflow.count,
+            fmt.cents(context.unnamed_outflow.sum_cents),
+          )}
         </p>
       )}
       <button type="button" className="link" onClick={onToggle}>
-        {open ? "Nutzlast ausblenden" : "Genau ansehen, was gesendet wird"}
+        {open ? m.agent.hidePayload : m.agent.showPayload}
       </button>
       {open && <pre className="agent-payload">{JSON.stringify(context, null, 2)}</pre>}
     </div>
@@ -245,22 +261,27 @@ function MonthSection({
   disabled: boolean;
   onGenerate: () => void;
 }) {
+  const { m, fmt, lang } = useI18n();
   return (
     <div className="card agent-block">
       <div className="agent-block-head">
-        <h3>Analyse {monthLabel(month)}</h3>
+        <h3>{m.agent.analysisOf(fmt.monthLabel(month))}</h3>
         <button
           type="button"
           className="btn-primary"
           onClick={onGenerate}
           disabled={disabled}
         >
-          {busy ? "Analysiere …" : report === null ? "Analysieren" : "Neu erzeugen"}
+          {busy
+            ? m.agent.analysing
+            : report === null
+              ? m.agent.analyse
+              : m.agent.regenerate}
         </button>
       </div>
 
       {report === null && !busy && (
-        <p className="state">Noch keine Analyse für diesen Monat.</p>
+        <p className="state">{m.agent.noReport}</p>
       )}
 
       {report !== null && (
@@ -269,7 +290,7 @@ function MonthSection({
 
           {report.body.findings.length > 0 && (
             <>
-              <h4>Beobachtungen</h4>
+              <h4>{m.agent.findings}</h4>
               <ul className="agent-list">
                 {report.body.findings.map((f, i) => (
                   <li key={i}>
@@ -279,7 +300,7 @@ function MonthSection({
                         className={`agent-item-amount amount-value ${amountClass(f.amount_cents)}`}
                       >
                         <SignArrow cents={f.amount_cents} />
-                        {formatCents(f.amount_cents)}
+                        {fmt.cents(f.amount_cents)}
                       </span>
                     )}
                     <span className="agent-item-detail">{f.detail}</span>
@@ -291,7 +312,7 @@ function MonthSection({
 
           {report.body.watch.length > 0 && (
             <>
-              <h4>Im Auge behalten</h4>
+              <h4>{m.agent.watch}</h4>
               <ul className="agent-list">
                 {report.body.watch.map((w, i) => (
                   <li key={i}>
@@ -305,14 +326,15 @@ function MonthSection({
 
           {report.body.suggestions.length > 0 && (
             <>
-              <h4>Vorschläge</h4>
+              <h4>{m.agent.suggestions}</h4>
               <ul className="agent-list">
                 {report.body.suggestions.map((s, i) => (
                   <li key={i}>
                     <span className="agent-item-title">{s.title}</span>
                     {s.monthly_cents !== null && (
                       <span className="agent-item-amount">
-                        {formatCents(s.monthly_cents)}/Monat
+                        {fmt.cents(s.monthly_cents)}
+                        {m.agent.perMonth}
                       </span>
                     )}
                     <span className="agent-item-detail">{s.detail}</span>
@@ -322,7 +344,7 @@ function MonthSection({
             </>
           )}
 
-          <p className="agent-meta">{reportMeta(report)}</p>
+          <p className="agent-meta">{reportMeta(report, lang, m)}</p>
         </div>
       )}
     </div>
@@ -342,16 +364,15 @@ function GoalSection({
   busy: Busy;
   onGenerate: (goalId: number) => void;
 }) {
+  const { m, fmt, lang } = useI18n();
+
   if (context.goals.length === 0) {
     return (
       <div className="card agent-block">
         <div className="agent-block-head">
-          <h3>Sparpläne</h3>
+          <h3>{m.agent.plans}</h3>
         </div>
-        <p className="state">
-          Noch kein Sparziel angelegt — lege eines unter „Sparziele" an, dann kann der Agent
-          einen Plan dafür rechnen.
-        </p>
+        <p className="state">{m.agent.noGoals}</p>
       </div>
     );
   }
@@ -359,7 +380,7 @@ function GoalSection({
   return (
     <div className="card agent-block">
       <div className="agent-block-head">
-        <h3>Sparpläne</h3>
+        <h3>{m.agent.plans}</h3>
       </div>
       {context.goals.map((goal) => {
         const report = reports.find((r) => r.subject === String(goal.id)) ?? null;
@@ -374,18 +395,23 @@ function GoalSection({
                 onClick={() => onGenerate(goal.id)}
                 disabled={busy !== null}
               >
-                {isBusy ? "Rechne …" : report === null ? "Sparplan erstellen" : "Neu erzeugen"}
+                {isBusy
+                  ? m.agent.calculating
+                  : report === null
+                    ? m.agent.createPlan
+                    : m.agent.regenerate}
               </button>
             </div>
 
             <p className="agent-goal-facts">
-              {formatCents(goal.saved_cents)} von {formatCents(goal.target_cents)}
-              {goal.required_monthly_cents !== null && (
-                <> · nötig {formatCents(goal.required_monthly_cents)}/Monat</>
+              {m.agent.goalFacts(
+                fmt.cents(goal.saved_cents),
+                fmt.cents(goal.target_cents),
               )}
-              {goal.months_remaining !== null && (
-                <> · noch {goal.months_remaining} offene Monate</>
-              )}
+              {goal.required_monthly_cents !== null &&
+                m.agent.goalNeeded(fmt.cents(goal.required_monthly_cents))}
+              {goal.months_remaining !== null &&
+                m.agent.goalMonthsLeft(goal.months_remaining)}
             </p>
 
             {report !== null && (
@@ -394,25 +420,31 @@ function GoalSection({
                 <p className="agent-item-detail">{report.body.assessment}</p>
 
                 <p className="agent-goal-verdict">
-                  {report.body.feasible ? "Machbar" : "So nicht machbar"}
+                  {report.body.feasible ? m.agent.feasible : m.agent.notFeasible}
                   {report.body.suggested_monthly_cents !== null && (
                     <>
                       {" "}
-                      · empfohlene Rate{" "}
-                      <strong>{formatCents(report.body.suggested_monthly_cents)}/Monat</strong>
+                      {m.agent.suggestedRate}{" "}
+                      <strong>
+                        {fmt.cents(report.body.suggested_monthly_cents)}
+                        {m.agent.perMonth}
+                      </strong>
                     </>
                   )}
                 </p>
 
                 {report.body.sources.length > 0 && (
                   <>
-                    <h4>Woher das Geld kommen kann</h4>
+                    <h4>{m.agent.sources}</h4>
                     <ul className="agent-list">
                       {report.body.sources.map((s, i) => (
                         <li key={i}>
-                          <span className="agent-item-title">{s.category}</span>
+                          <span className="agent-item-title">
+                            {fmt.category(s.category)}
+                          </span>
                           <span className="agent-item-amount">
-                            {formatCents(s.monthly_cents)}/Monat
+                            {fmt.cents(s.monthly_cents)}
+                            {m.agent.perMonth}
                           </span>
                           <span className="agent-item-detail">{s.rationale}</span>
                         </li>
@@ -423,7 +455,7 @@ function GoalSection({
 
                 {report.body.tips.length > 0 && (
                   <>
-                    <h4>Hinweise</h4>
+                    <h4>{m.agent.tips}</h4>
                     <ul className="agent-list">
                       {report.body.tips.map((t, i) => (
                         <li key={i}>
@@ -437,7 +469,7 @@ function GoalSection({
 
                 {report.body.risks.length > 0 && (
                   <>
-                    <h4>Risiken</h4>
+                    <h4>{m.agent.risks}</h4>
                     <ul className="agent-list">
                       {report.body.risks.map((r, i) => (
                         <li key={i}>
@@ -448,19 +480,19 @@ function GoalSection({
                   </>
                 )}
 
-                <p className="agent-meta">{reportMeta(report)}</p>
+                <p className="agent-meta">{reportMeta(report, lang, m)}</p>
               </div>
             )}
           </div>
         );
       })}
       <p className="agent-meta">
-        Überschuss {monthLabel(context.month)}:{" "}
+        {m.agent.surplus(fmt.monthLabel(context.month))}{" "}
         <span className={`amount-value ${amountClass(context.totals.saldo_cents)}`}>
           <SignArrow cents={context.totals.saldo_cents} />
-          {formatCents(context.totals.saldo_cents)}
+          {fmt.cents(context.totals.saldo_cents)}
         </span>{" "}
-        · Sparquote {formatSavingsRate(context.totals.savings_rate)}
+        {m.agent.savingsRate(fmt.savingsRate(context.totals.savings_rate))}
       </p>
     </div>
   );

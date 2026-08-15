@@ -44,6 +44,31 @@ describe("parseEuroToCents — deutsche Eingabe", () => {
   });
 });
 
+describe("Rundreise centsToInput → parseEuroToCents (beide Sprachen)", () => {
+  // The one place where the language switch could touch MONEY rather than just
+  // text: a goal form prefilled in one language and submitted after switching
+  // to the other. parseEuroToCents must read back its own prefill in BOTH
+  // conventions, or an edited goal would silently change amount.
+  const amounts = [0, 5, 50, 999, 1234, 10910, 120000, 120050, 123456789];
+
+  it("liefert in beiden Sprachen exakt den Ausgangsbetrag zurück", () => {
+    for (const cents of amounts) {
+      expect(parseEuroToCents(centsToInput(cents, "de")), `de ${cents}`).toBe(cents);
+      expect(parseEuroToCents(centsToInput(cents, "en")), `en ${cents}`).toBe(cents);
+    }
+  });
+
+  it("liest die Schreibweise der jeweils anderen Sprache mit", () => {
+    // Cross-reading is what makes the switch harmless: 1.200,00 and 1,200.00
+    // are the same amount, whichever language produced the string.
+    for (const cents of amounts) {
+      const asGerman = centsToInput(cents, "de");
+      const asEnglish = centsToInput(cents, "en");
+      expect(parseEuroToCents(asGerman)).toBe(parseEuroToCents(asEnglish));
+    }
+  });
+});
+
 describe("parseEuroToCents — englische Eingabe", () => {
   it("liest Punkt als Dezimaltrenner, wenn 1–2 Stellen folgen", () => {
     expect(parseEuroToCents("1200.50")).toBe(120050);
