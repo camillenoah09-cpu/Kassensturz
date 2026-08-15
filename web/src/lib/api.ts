@@ -1,6 +1,19 @@
 // Typed client for the server API (contract: docs/api.md).
 // All paths are relative; the Vite dev proxy forwards /api to the server.
 
+import { MESSAGES, isLang, type Lang } from "../i18n/messages";
+
+// The two errors this module raises itself are UI text, but this is a plain
+// module — no hooks, no context. So the active language is mirrored here and
+// kept in sync by LanguageProvider (i18n/context.tsx). Module-level state is
+// justified by there being exactly one language per document; every OTHER
+// message a caller sees is the server's own `error` field and is not touched.
+let apiLang: Lang = "de";
+
+export function setApiLanguage(lang: Lang): void {
+  apiLang = lang;
+}
+
 export type AccountType = "giro" | "depot" | "cash" | "credit";
 export type CategoryKind = "income" | "expense" | "transfer";
 export type RuleField = "counterparty" | "purpose" | "both";
@@ -232,10 +245,10 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
   try {
     res = await fetch(path, init);
   } catch {
-    throw new Error("Server nicht erreichbar — läuft `npm run dev`?");
+    throw new Error(MESSAGES[apiLang].api.unreachable);
   }
   if (!res.ok) {
-    let message = `Fehler ${res.status}`;
+    let message = MESSAGES[apiLang].api.httpError(res.status);
     try {
       const body = (await res.json()) as ApiError;
       if (typeof body.error === "string" && body.error.length > 0) {
@@ -247,6 +260,33 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
     throw new Error(message);
   }
   return (await res.json()) as T;
+}
+
+// --- app config (Phase 7) ---------------------------------------------------
+
+export interface AppConfig {
+  defaultLang: Lang;
+}
+
+/**
+ * Server-side display defaults. Read once at startup, before the first render
+ * (main.tsx), so the public demo can open in English without a German flash.
+ * Falls back to German on any failure — a config hiccup must never keep the app
+ * from starting.
+ */
+export async function getConfig(): Promise<AppConfig> {
+  try {
+    const raw = await request<{ defaultLang?: unknown }>("/api/config", {
+      // The only request the app WAITS for before rendering anything, so it
+      // gets a deadline the other calls don't need: a hanging (not refused)
+      // connection would otherwise leave the visitor on a blank page instead
+      // of a German one.
+      signal: AbortSignal.timeout(2000),
+    });
+    return { defaultLang: isLang(raw.defaultLang) ? raw.defaultLang : "de" };
+  } catch {
+    return { defaultLang: "de" };
+  }
 }
 
 export function getAccounts(): Promise<Account[]> {

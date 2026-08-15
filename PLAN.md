@@ -1,6 +1,6 @@
 # PLAN — Kassensturz
 
-**Aktuelle Phase: 6 — Öffentlicher Demo-Deploy.** Phase 4 (Depot) hat Noah am 2026-07-17 gestrichen. Phase 3 (Sparziele) ist gebaut und wartet weiter auf Noahs Gate. Phase 5 (KI-Agent) hat Noah am 2026-08-10 beauftragt und läuft seit 2026-08-11 echt. Phase 6 hat Noah am 2026-08-11 beauftragt, fürs Praktikums-Portfolio — sie setzt bewusst noch eine zweite Ausnahme (echter API-Key statt Abo, öffentlich erreichbar) mit derselben engen Begründungspflicht wie Phase 5 (decisions.md).
+**Aktuelle Phase: 7 — Englische Oberfläche (beauftragt 2026-08-15, gebaut, Gate offen).** Phase 6 ist codeseitig fertig, aber noch nicht deployed — die restlichen Schritte kann nur Noah selbst machen (docs/deploy.md). Phase 4 (Depot) hat Noah am 2026-07-17 gestrichen. Phase 3 (Sparziele) ist gebaut und wartet weiter auf Noahs Gate. Phase 5 (KI-Agent) hat Noah am 2026-08-10 beauftragt und läuft seit 2026-08-11 echt. Phase 6 hat Noah am 2026-08-11 beauftragt, fürs Praktikums-Portfolio — sie setzt bewusst noch eine zweite Ausnahme (echter API-Key statt Abo, öffentlich erreichbar) mit derselben engen Begründungspflicht wie Phase 5 (decisions.md).
 
 ## Phase 1 — Datenkern (das Fundament)
 
@@ -91,6 +91,26 @@ Von Noah am 2026-08-11 beauftragt: die App öffentlich für sein Praktikums-Port
 **Zwei Fehler, die erst ein echter Testlauf des Produktionspfads zeigte — beide gefixt** (Details in decisions.md): ein SPA-Fallback fing versehentlich `/api/*`-Tippfehler ab und lieferte 200 statt 404; der vorbereitete Sparplan-Text behauptete eine Zahlenbeziehung („passt genau"), die in den tatsächlichen Demo-Daten nicht stimmte (150 € ≠ 270 €).
 
 **Stand 2026-08-11:** Code fertig, typgeprüft, 449 Tests grün. Lokal Ende-zu-Ende gegen den echten Aufrufpfad (`npm run start -w server`, nicht nur direktes `tsx`) verifiziert: statisches Ausliefern, `HOST`-Bind, Demo-Seed, 404-Ehrlichkeit, Sparplan-Zahlenkonsistenz. **Noch nicht deployed** — die verbleibenden Schritte (Railway-Account, API-Key erzeugen, Repo verknüpfen) kann nur Noah selbst machen, siehe docs/deploy.md.
+
+## Phase 7 — Englische Oberfläche auf Knopfdruck
+
+Von Noah am 2026-08-15 beauftragt, mit einem konkreten Zweck: Bewerbungen. Wer sich die Demo ansieht, soll sie verstehen können, ohne Deutsch zu sprechen. Das lockert Regel 7 aus CLAUDE.md (Begründung und die vier Einzelentscheidungen: decisions.md 2026-08-15). Umfang von Noah gewählt: **nur die Oberfläche**; Demo startet auf Englisch, sein Rechner weiter auf Deutsch.
+
+- [x] `web/src/i18n/` — Katalog (`messages.ts`, deutscher Katalog ist die Quelle, `type Messages = typeof de` erzwingt Vollständigkeit im Englischen), Sprach-Kontext mit gebundenen Formatierern (`context.tsx`), Anzeige-Übersetzung für Seed-Kategorien (`categories.ts`) und das generische Import-Preset (`presets.ts`)
+- [x] `format.ts` / `month.ts` / `chartData.ts` locale-fähig, überall `lang = "de"` als Default — der Aufrufvertrag von vor Phase 7 bleibt gültig, alle 449 Alt-Tests laufen unverändert
+- [x] Alle sechs Views, `App.tsx` und `CategoryOptions.tsx` auf den Katalog umgestellt; Umschalter (DE|EN) unter der Navigation
+- [x] `GET /api/config` + `KASSENSTURZ_DEFAULT_LANG`; Auflösung vor dem ersten Rendern, `localStorage`-Wahl gewinnt
+- [x] 37 neue Tests (373 Server + 113 Web = 486 gesamt, alle grün)
+
+**Gate:** Noah öffnet die Demo-URL in einem frischen Browser-Profil, sieht Englisch, gibt sie jemandem ohne Deutschkenntnisse — und die Person kommt durch Dashboard, Sparziele und Import, ohne zu fragen, was ein Wort bedeutet.
+
+**Stand 2026-08-15:** Gebaut, typgeprüft, 486 Tests grün, Produktions-Build sauber. Verifiziert gegen den **echten Aufrufpfad** (`npm run start -w server` mit gebautem `web/dist`, Wegwerf-DB, `DEMO_SEED=true`, `KASSENSTURZ_DEFAULT_LANG=en`, Port 3179), im Browser automatisiert über alle sechs Views: Erstaufruf englisch (`html lang="en"`, keine deutsche Zwischenanzeige), Beträge `€2,100.00` vs. `2.100,00 €`, Monatsnamen und Achsenkürzel übersetzt, Seed-Kategorien als „Rent & housing"/„Groceries", Umschalten in beide Richtungen, Wahl überlebt den Reload und schlägt den Server-Default. Der 404-Pfad aus Phase 6 (`/api/<tippfehler>`) ist unverändert ehrlich.
+
+**Zwei Funde, die erst der laufende Browser zeigte — beide gefixt:**
+1. **Der Umschalter lag unter dem Seitenende.** `.frame` streckt die Sidebar auf volle Dokumenthöhe, `margin-top: auto` parkte den Schalter also unterhalb des sichtbaren Bereichs — genau dort, wo ihn niemand sucht, der ihn braucht. Sitzt jetzt direkt unter der Navigation.
+2. **„1 savings goals" / „1 Sparziele".** Die Zähl-Zeile in der Privacy-Vorschau beugte nicht; im Deutschen war das schon vor Phase 7 falsch. Jetzt Ein-/Mehrzahl in beiden Sprachen, mit Test.
+
+**Bewusst deutsch geblieben** (Umfang „nur Oberfläche", decisions.md): Agent-Berichtstexte, Server-Fehlermeldungen, eigene Kategorienamen, die Namen in den Demo-Daten (`demoSeed.ts`, z. B. das Sparziel „Notgroschen") und die CSV-Kopfzeile im generischen Preset. Der letzte Punkt ist keine Lücke, sondern nötig: übersetzt beschriebe sie eine Datei, die keine Bank exportiert.
 
 ## Später (nicht anfangen)
 

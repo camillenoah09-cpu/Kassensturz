@@ -8,6 +8,8 @@ import {
   Upload,
   type LucideIcon,
 } from "lucide-react";
+import { useI18n } from "./i18n/context";
+import { LANGS, type Messages } from "./i18n/messages";
 import { getTransactions } from "./lib/api";
 import { AgentView } from "./views/AgentView";
 import { DashboardView } from "./views/DashboardView";
@@ -18,16 +20,23 @@ import { UncategorizedView } from "./views/UncategorizedView";
 
 type View = "dashboard" | "goals" | "analyse" | "transactions" | "uncategorized" | "import";
 
-const NAV_ITEMS: Array<{ key: View; label: string; icon: LucideIcon }> = [
-  { key: "dashboard", label: "Dashboard", icon: LayoutDashboard },
-  { key: "goals", label: "Sparziele", icon: Target },
-  { key: "analyse", label: "Analyse", icon: Sparkles },
-  { key: "transactions", label: "Transaktionen", icon: ArrowLeftRight },
-  { key: "uncategorized", label: "Unkategorisiert", icon: Inbox },
-  { key: "import", label: "Import", icon: Upload },
+// Labels are read from the catalog at render time, so switching language
+// relabels the nav without remounting a view or losing the current selection.
+const NAV_ITEMS: Array<{
+  key: View;
+  label: (m: Messages) => string;
+  icon: LucideIcon;
+}> = [
+  { key: "dashboard", label: (m) => m.nav.dashboard, icon: LayoutDashboard },
+  { key: "goals", label: (m) => m.nav.goals, icon: Target },
+  { key: "analyse", label: (m) => m.nav.agent, icon: Sparkles },
+  { key: "transactions", label: (m) => m.nav.transactions, icon: ArrowLeftRight },
+  { key: "uncategorized", label: (m) => m.nav.uncategorized, icon: Inbox },
+  { key: "import", label: (m) => m.nav.import, icon: Upload },
 ];
 
 export function App() {
+  const { m, lang, setLang } = useI18n();
   // The dashboard answers "Wo steht der Monat?" and must be the first thing
   // Noah sees — no click required (Phase-2 gate).
   const [view, setView] = useState<View>("dashboard");
@@ -68,7 +77,7 @@ export function App() {
                   <span className="nav-icon">
                     <Icon size={16} strokeWidth={1.5} />
                   </span>
-                  <span className="nav-label">{label}</span>
+                  <span className="nav-label">{label(m)}</span>
                   {key === "uncategorized" && uncatCount !== null && uncatCount > 0 && (
                     <span className="nav-badge">{uncatCount}</span>
                   )}
@@ -76,6 +85,23 @@ export function App() {
               </li>
             ))}
           </ul>
+
+          {/* Sits at the foot of the sidebar: findable, but never competing with
+              the navigation above it. Two segments rather than one toggling
+              button so the current language is readable without being clicked. */}
+          <div className="lang-switch" role="group" aria-label={m.nav.switchLanguage}>
+            {LANGS.map((code) => (
+              <button
+                key={code}
+                type="button"
+                className={lang === code ? "lang-option active" : "lang-option"}
+                aria-pressed={lang === code}
+                onClick={() => setLang(code)}
+              >
+                {code.toUpperCase()}
+              </button>
+            ))}
+          </div>
         </aside>
 
         <main className="main">

@@ -116,3 +116,34 @@ describe("buildTrendRows", () => {
     expect(buildTrendRows(["2026-07"], [])).toEqual([{ label: "Jul 26" }]);
   });
 });
+
+describe("Achsenbeschriftung nach Sprache (Phase 7)", () => {
+  it("beschriftet die Balken englisch, ohne die Zahlen anzufassen", () => {
+    const totals: MonthTotals[] = [
+      { month: "2026-03", income_cents: 250000, expense_cents: -125100, saldo_cents: 124900 },
+    ];
+    expect(buildBarRows(totals, "en")).toEqual([
+      { label: "Mar 26", income: 250000, expense: 125100 },
+    ]);
+    // Same numbers, only the label differs.
+    expect(buildBarRows(totals, "de")[0]).toEqual({
+      label: "Mär 26",
+      income: 250000,
+      expense: 125100,
+    });
+  });
+
+  it("beschriftet die Trendzeilen englisch", () => {
+    const series: CategorySeries[] = [
+      {
+        categoryId: 3,
+        name: "Lebensmittel",
+        kind: "expense",
+        months: [{ month: "2026-12", sumCents: -20050 }],
+      },
+    ];
+    expect(buildTrendRows(["2026-12"], series, "en")).toEqual([
+      { label: "Dec 26", "3": 20050 },
+    ]);
+  });
+});

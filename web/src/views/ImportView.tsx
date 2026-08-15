@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { useI18n } from "../i18n/context";
 import type {
   Account,
   AccountType,
@@ -18,14 +19,8 @@ interface Props {
 
 const ACCOUNT_TYPES: AccountType[] = ["giro", "depot", "cash", "credit"];
 
-const ACCOUNT_TYPE_LABEL: Record<AccountType, string> = {
-  giro: "Girokonto",
-  depot: "Depot",
-  cash: "Bargeld",
-  credit: "Kreditkarte",
-};
-
 export function ImportView({ onDataChanged }: Props) {
+  const { m, fmt } = useI18n();
   const [accounts, setAccounts] = useState<Account[] | null>(null);
   const [presets, setPresets] = useState<ImportPresetInfo[] | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -66,7 +61,7 @@ export function ImportView({ onDataChanged }: Props) {
         if (pre[0]) setPresetId(pre[0].id);
       } catch (err) {
         if (!cancelled) {
-          setLoadError(err instanceof Error ? err.message : "Unbekannter Fehler");
+          setLoadError(err instanceof Error ? err.message : m.common.unknownError);
         }
       }
     })();
@@ -88,7 +83,7 @@ export function ImportView({ onDataChanged }: Props) {
       if (fileInputRef.current) fileInputRef.current.value = "";
       onDataChanged();
     } catch (err) {
-      setSubmitError(err instanceof Error ? err.message : "Unbekannter Fehler");
+      setSubmitError(err instanceof Error ? err.message : m.common.unknownError);
     } finally {
       setSubmitting(false);
     }
@@ -113,8 +108,8 @@ export function ImportView({ onDataChanged }: Props) {
   if (loadError) {
     return (
       <section>
-        <h2>Import</h2>
-        <p className="state error">Fehler beim Laden: {loadError}</p>
+        <h2>{m.import.title}</h2>
+        <p className="state error">{m.common.loadError(loadError)}</p>
       </section>
     );
   }
@@ -122,8 +117,8 @@ export function ImportView({ onDataChanged }: Props) {
   if (accounts === null || presets === null) {
     return (
       <section>
-        <h2>Import</h2>
-        <p className="state">Lade Konten und Presets …</p>
+        <h2>{m.import.title}</h2>
+        <p className="state">{m.import.loading}</p>
       </section>
     );
   }
@@ -132,12 +127,9 @@ export function ImportView({ onDataChanged }: Props) {
     // Empty DB is not a dead end anymore: offer account creation right here.
     return (
       <section>
-        <h2>Import</h2>
+        <h2>{m.import.title}</h2>
         <div className="card">
-          <p className="state">
-            Kein Konto vorhanden — lege zuerst ein Konto an, dann kann
-            importiert werden.
-          </p>
+          <p className="state">{m.import.noAccount}</p>
           <NewAccountForm
             onCreated={(a) => void handleAccountCreated(a)}
             onCancel={null}
@@ -150,12 +142,9 @@ export function ImportView({ onDataChanged }: Props) {
   if (presets.length === 0) {
     return (
       <section>
-        <h2>Import</h2>
+        <h2>{m.import.title}</h2>
         <div className="card">
-          <p className="state">
-            Kein Import-Preset vorhanden — ohne Preset kann keine CSV-Datei
-            gelesen werden. Bitte Server-Konfiguration prüfen.
-          </p>
+          <p className="state">{m.import.noPreset}</p>
         </div>
       </section>
     );
@@ -163,12 +152,12 @@ export function ImportView({ onDataChanged }: Props) {
 
   return (
     <section>
-      <h2>CSV-Import</h2>
+      <h2>{m.import.csvTitle}</h2>
       <div className="card">
         <form onSubmit={handleSubmit}>
           <div className="form-row">
             <div>
-              <label htmlFor="import-account">Konto</label>
+              <label htmlFor="import-account">{m.import.account}</label>
               <select
                 id="import-account"
                 value={accountId}
@@ -187,10 +176,10 @@ export function ImportView({ onDataChanged }: Props) {
               aria-expanded={showAccountForm}
               onClick={() => setShowAccountForm((v) => !v)}
             >
-              Neues Konto
+              {m.import.newAccount}
             </button>
             <div>
-              <label htmlFor="import-preset">Preset</label>
+              <label htmlFor="import-preset">{m.import.preset}</label>
               <select
                 id="import-preset"
                 value={presetId}
@@ -198,13 +187,13 @@ export function ImportView({ onDataChanged }: Props) {
               >
                 {presets.map((p) => (
                   <option key={p.id} value={p.id}>
-                    {p.label}
+                    {fmt.preset(p.id, p.label)}
                   </option>
                 ))}
               </select>
             </div>
             <div>
-              <label htmlFor="import-file">CSV-Datei</label>
+              <label htmlFor="import-file">{m.import.csvFile}</label>
               <input
                 id="import-file"
                 ref={fileInputRef}
@@ -218,7 +207,7 @@ export function ImportView({ onDataChanged }: Props) {
               className="btn-primary"
               disabled={submitting || !file || accountId === "" || presetId === ""}
             >
-              {submitting ? "Importiere …" : "Importieren"}
+              {submitting ? m.import.submitting : m.import.submit}
             </button>
           </div>
         </form>
@@ -231,40 +220,33 @@ export function ImportView({ onDataChanged }: Props) {
         )}
 
         {submitError && (
-          <p className="state error">Import fehlgeschlagen: {submitError}</p>
+          <p className="state error">{m.import.failed(submitError)}</p>
         )}
       </div>
 
       {summary && (
         <div className="card summary">
-          <h3 className="card-title">Zusammenfassung</h3>
+          <h3 className="card-title">{m.import.summary}</h3>
           <dl>
-            <dt>Importiert</dt>
+            <dt>{m.import.imported}</dt>
             <dd>{summary.imported}</dd>
-            <dt>Duplikate übersprungen</dt>
+            <dt>{m.import.duplicates}</dt>
             <dd>{summary.duplicates}</dd>
-            <dt>Automatisch kategorisiert</dt>
+            <dt>{m.import.autoCategorized}</dt>
             <dd>{summary.autoCategorized}</dd>
-            <dt>Unkategorisiert</dt>
+            <dt>{m.import.uncategorized}</dt>
             <dd>{summary.uncategorized}</dd>
-            <dt>Fehlerhafte Zeilen</dt>
+            <dt>{m.import.errorRows}</dt>
             <dd>{summary.errors.length}</dd>
           </dl>
           {summary.errors.length > 0 && (
             <>
               <ul className="errors">
                 {summary.errors.map((err, i) => (
-                  <li key={i}>
-                    Zeile {err.line}: {err.message}
-                  </li>
+                  <li key={i}>{m.import.errorLine(err.line, err.message)}</li>
                 ))}
               </ul>
-              <p className="hint">
-                Hinweis: Die Presets Sparkasse und ING basieren auf
-                unverifizierten Annahmen — bei „Kopfzeile nicht gefunden“
-                bitte anonymisierte Beispielzeilen liefern. VR-Bank ist gegen
-                einen echten Export verifiziert.
-              </p>
+              <p className="hint">{m.import.presetHint}</p>
             </>
           )}
         </div>
@@ -285,6 +267,7 @@ function NewAccountForm({
   onCreated: (account: Account) => void;
   onCancel: (() => void) | null;
 }) {
+  const { m } = useI18n();
   const [name, setName] = useState("");
   const [type, setType] = useState<AccountType>("giro");
   const [iban, setIban] = useState("");
@@ -306,7 +289,7 @@ function NewAccountForm({
       });
       onCreated(created);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Unbekannter Fehler");
+      setError(err instanceof Error ? err.message : m.common.unknownError);
     } finally {
       setBusy(false);
     }
@@ -316,7 +299,7 @@ function NewAccountForm({
     <form className="inline-form" onSubmit={handleSubmit}>
       <div className="form-row">
         <div>
-          <label htmlFor="new-account-name">Name</label>
+          <label htmlFor="new-account-name">{m.common.name}</label>
           <input
             id="new-account-name"
             type="text"
@@ -324,11 +307,11 @@ function NewAccountForm({
             size={22}
             value={name}
             onChange={(e) => setName(e.target.value)}
-            placeholder="z. B. Kreditkarte VR-Bank"
+            placeholder={m.import.accountNamePlaceholder}
           />
         </div>
         <div>
-          <label htmlFor="new-account-type">Typ</label>
+          <label htmlFor="new-account-type">{m.import.accountKind}</label>
           <select
             id="new-account-type"
             value={type}
@@ -336,13 +319,13 @@ function NewAccountForm({
           >
             {ACCOUNT_TYPES.map((t) => (
               <option key={t} value={t}>
-                {ACCOUNT_TYPE_LABEL[t]}
+                {m.accountType[t]}
               </option>
             ))}
           </select>
         </div>
         <div>
-          <label htmlFor="new-account-iban">IBAN (optional)</label>
+          <label htmlFor="new-account-iban">{m.import.iban}</label>
           <input
             id="new-account-iban"
             type="text"
@@ -356,15 +339,15 @@ function NewAccountForm({
           className="btn-primary"
           disabled={busy || name.trim() === ""}
         >
-          {busy ? "Lege an …" : "Konto anlegen"}
+          {busy ? m.common.creating : m.import.createAccount}
         </button>
         {onCancel && (
           <button type="button" className="link" onClick={onCancel}>
-            Abbrechen
+            {m.common.cancel}
           </button>
         )}
       </div>
-      {error && <p className="state error">Fehler: {error}</p>}
+      {error && <p className="state error">{m.common.error(error)}</p>}
     </form>
   );
 }

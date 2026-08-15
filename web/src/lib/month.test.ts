@@ -100,6 +100,46 @@ describe("monthShortLabel", () => {
   });
 });
 
+describe("englische Monatsnamen (Phase 7)", () => {
+  it("bildet 'YYYY-MM' auf englische Namen ab", () => {
+    expect(monthLabel("2026-07", "en")).toBe("July 2026");
+    expect(monthLabel("2025-03", "en")).toBe("March 2025");
+    expect(monthLabel("2024-12", "en")).toBe("December 2024");
+  });
+
+  it("liefert den englischen Namen ohne Jahr", () => {
+    expect(monthName("2026-01", "en")).toBe("January");
+    expect(monthName("2026-05", "en")).toBe("May");
+  });
+
+  it("kürzt englisch mit zweistelligem Jahr", () => {
+    expect(monthShortLabel("2025-03", "en")).toBe("Mar 25");
+    expect(monthShortLabel("2025-12", "en")).toBe("Dec 25");
+    expect(monthShortLabel("2026-05", "en")).toBe("May 26");
+  });
+
+  it("verwirft auch englisch den Tag ohne Zeitzonen-Mathematik", () => {
+    expect(monthLabelFromDate("2027-06-30", "en")).toBe("June 2027");
+    // The 1st must not slip into the previous month — string slicing cannot.
+    expect(monthLabelFromDate("2026-03-01", "en")).toBe("March 2026");
+    expect(monthLabelFromDate("Unfug", "en")).toBe("Unfug");
+  });
+
+  it("bleibt ohne Sprachangabe bei Deutsch", () => {
+    expect(monthLabel("2026-07")).toBe(monthLabel("2026-07", "de"));
+    expect(monthShortLabel("2025-03")).toBe("Mär 25");
+  });
+
+  it("hat in beiden Sprachen zwölf verschiedene Monatsnamen", () => {
+    for (const lang of ["de", "en"] as const) {
+      const names = Array.from({ length: 12 }, (_, i) =>
+        monthName(`2026-${String(i + 1).padStart(2, "0")}`, lang),
+      );
+      expect(new Set(names).size, lang).toBe(12);
+    }
+  });
+});
+
 describe("lastMonths", () => {
   it("liefert die letzten n Monate aufsteigend, Ende inklusive", () => {
     expect(lastMonths("2026-07", 6)).toEqual([

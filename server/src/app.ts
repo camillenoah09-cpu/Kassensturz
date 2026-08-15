@@ -10,6 +10,22 @@ import { createSummaryRoutes } from "./summary";
 import { createGoalRoutes } from "./goals";
 import { createAgentRoutes } from "./agent/routes";
 
+const UI_LANGS = new Set(["de", "en"]);
+
+/**
+ * Which language the UI opens in when the visitor has no stored choice.
+ *
+ * Set to "en" only in the public portfolio deploy (docs/deploy.md) so recruiters
+ * land on English without having to find the toggle; Noah's Mac never sets the
+ * variable and therefore keeps opening in German. Read per request rather than
+ * cached at import time — that keeps it testable and costs nothing.
+ * An unrecognised value falls back to German instead of failing the request.
+ */
+function resolveDefaultLang(): string {
+  const raw = process.env.KASSENSTURZ_DEFAULT_LANG?.trim().toLowerCase();
+  return raw !== undefined && UI_LANGS.has(raw) ? raw : "de";
+}
+
 const ACCOUNT_TYPES = new Set(["giro", "depot", "cash", "credit"]);
 const CATEGORY_KINDS = new Set(["income", "expense", "transfer"]);
 const RULE_FIELDS = new Set(["counterparty", "purpose", "both"]);
@@ -35,6 +51,10 @@ export function createApp(db: Database): Hono {
   app.notFound((c) => c.json({ error: "Not found" }, 404));
 
   app.get("/api/health", (c) => c.json({ ok: true }));
+
+  // Display defaults for the frontend — no data, no DB access. Its only consumer
+  // is the language bootstrap in web/src/main.tsx (phase 7).
+  app.get("/api/config", (c) => c.json({ defaultLang: resolveDefaultLang() }));
 
   // --- summary (Phase 2 aggregation, see src/summary.ts) ----------------------
 

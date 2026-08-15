@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { ArrowDown, ArrowUp, ChevronLeft, ChevronRight } from "lucide-react";
 import { CategoryOptions } from "../components/CategoryOptions";
+import { useI18n } from "../i18n/context";
 import type { Category, Transaction } from "../lib/api";
 import {
   getCategories,
@@ -11,8 +12,7 @@ import {
   categoryIdFromSelectValue,
   selectValueFromCategoryId,
 } from "../lib/categorySelect";
-import { formatCents } from "../lib/format";
-import { currentMonth, monthLabel, shiftMonth } from "../lib/month";
+import { currentMonth, shiftMonth } from "../lib/month";
 
 interface Props {
   onDataChanged: () => void;
@@ -24,6 +24,7 @@ type LoadState =
   | { status: "ready"; rows: Transaction[] };
 
 export function TransactionsView({ onDataChanged }: Props) {
+  const { m, fmt } = useI18n();
   const [month, setMonth] = useState<string>(currentMonth());
   const [allMonths, setAllMonths] = useState(false);
   const [state, setState] = useState<LoadState>({ status: "loading" });
@@ -56,7 +57,7 @@ export function TransactionsView({ onDataChanged }: Props) {
         if (!cancelled) {
           setState({
             status: "error",
-            message: err instanceof Error ? err.message : "Unbekannter Fehler",
+            message: err instanceof Error ? err.message : m.common.unknownError,
           });
         }
       }
@@ -64,6 +65,9 @@ export function TransactionsView({ onDataChanged }: Props) {
     return () => {
       cancelled = true;
     };
+    // `m` is deliberately not a dependency: it only supplies the fallback text
+    // for an error, and re-running the request on a language switch would throw
+    // away loaded rows for nothing.
   }, [month, allMonths]);
 
   // The editor closes on change (optimistic UX for a local API); the row is
@@ -84,7 +88,7 @@ export function TransactionsView({ onDataChanged }: Props) {
       );
       onDataChanged();
     } catch (err) {
-      setActionError(err instanceof Error ? err.message : "Unbekannter Fehler");
+      setActionError(err instanceof Error ? err.message : m.common.unknownError);
     } finally {
       setSavingIds((prev) => {
         const next = new Set(prev);
@@ -96,25 +100,27 @@ export function TransactionsView({ onDataChanged }: Props) {
 
   return (
     <section>
-      <h2>Transaktionen</h2>
+      <h2>{m.transactions.title}</h2>
 
       <div className="month-nav">
         <button
           type="button"
           className="step"
-          onClick={() => setMonth((m) => shiftMonth(m, -1))}
+          onClick={() => setMonth((prev) => shiftMonth(prev, -1))}
           disabled={allMonths}
-          aria-label="Vorheriger Monat"
+          aria-label={m.common.prevMonth}
         >
           <ChevronLeft size={16} strokeWidth={1.5} />
         </button>
-        <span className="month">{allMonths ? "Alle" : monthLabel(month)}</span>
+        <span className="month">
+          {allMonths ? m.transactions.allLabel : fmt.monthLabel(month)}
+        </span>
         <button
           type="button"
           className="step"
-          onClick={() => setMonth((m) => shiftMonth(m, 1))}
+          onClick={() => setMonth((prev) => shiftMonth(prev, 1))}
           disabled={allMonths}
-          aria-label="Nächster Monat"
+          aria-label={m.common.nextMonth}
         >
           <ChevronRight size={16} strokeWidth={1.5} />
         </button>
@@ -123,27 +129,29 @@ export function TransactionsView({ onDataChanged }: Props) {
           className="link"
           onClick={() => setAllMonths((v) => !v)}
         >
-          {allMonths ? "Nur einen Monat zeigen" : "Alle Monate"}
+          {allMonths ? m.transactions.singleMonth : m.transactions.allMonths}
         </button>
       </div>
 
-      {state.status === "loading" && <p className="state">Lade Buchungen …</p>}
+      {state.status === "loading" && (
+        <p className="state">{m.transactions.loading}</p>
+      )}
 
       {state.status === "error" && (
-        <p className="state error">Fehler beim Laden: {state.message}</p>
+        <p className="state error">{m.common.loadError(state.message)}</p>
       )}
 
       {actionError && (
         <p className="state error">
-          Kategorie konnte nicht geändert werden: {actionError}
+          {m.transactions.categoryChangeFailed(actionError)}
         </p>
       )}
 
       {state.status === "ready" && state.rows.length === 0 && (
         <p className="state">
           {allMonths
-            ? "Noch keine Transaktionen — importiere einen CSV-Export unter Import."
-            : `Keine Buchungen im ${monthLabel(month)}. Am Monatsersten ist das normal — oder es fehlt noch ein Import.`}
+            ? m.transactions.emptyAll
+            : m.transactions.emptyMonth(fmt.monthLabel(month))}
         </p>
       )}
 
@@ -152,11 +160,11 @@ export function TransactionsView({ onDataChanged }: Props) {
         <table>
           <thead>
             <tr>
-              <th>Datum</th>
-              <th>Gegenpartei</th>
-              <th>Verwendungszweck</th>
-              <th>Kategorie</th>
-              <th className="amount">Betrag</th>
+              <th>{m.common.date}</th>
+              <th>{m.common.counterparty}</th>
+              <th>{m.common.purpose}</th>
+              <th>{m.common.category}</th>
+              <th className="amount">{m.common.amount}</th>
             </tr>
           </thead>
           <tbody>
@@ -173,7 +181,7 @@ export function TransactionsView({ onDataChanged }: Props) {
                   {editingId === t.id && !savingIds.has(t.id) ? (
                     <select
                       autoFocus
-                      aria-label="Kategorie ändern"
+                      aria-label={m.transactions.changeCategory}
                       defaultValue={selectValueFromCategoryId(t.category_id)}
                       onChange={(e) => {
                         setEditingId(null);
@@ -189,14 +197,14 @@ export function TransactionsView({ onDataChanged }: Props) {
                     >
                       <CategoryOptions
                         categories={categories}
-                        emptyLabel="— keine —"
+                        emptyLabel={m.transactions.noCategory}
                       />
                     </select>
                   ) : (
                     <button
                       type="button"
                       className="cell-edit"
-                      title="Kategorie ändern"
+                      title={m.transactions.changeCategory}
                       disabled={savingIds.has(t.id)}
                       onClick={() => {
                         setActionError(null);
@@ -204,8 +212,10 @@ export function TransactionsView({ onDataChanged }: Props) {
                       }}
                     >
                       {savingIds.has(t.id)
-                        ? "Speichere …"
-                        : (t.category_name ?? "—")}
+                        ? m.common.saving
+                        : t.category_name === null
+                          ? "—"
+                          : fmt.category(t.category_name)}
                     </button>
                   )}
                 </td>
@@ -218,7 +228,7 @@ export function TransactionsView({ onDataChanged }: Props) {
                     ) : (
                       <ArrowUp size={14} strokeWidth={2} />
                     )}
-                    {formatCents(t.amount_cents)}
+                    {fmt.cents(t.amount_cents)}
                   </span>
                 </td>
               </tr>

@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ArrowDown, ArrowUp } from "lucide-react";
-import { CategoryOptions, KIND_LABEL } from "../components/CategoryOptions";
+import { CategoryOptions } from "../components/CategoryOptions";
+import { useI18n } from "../i18n/context";
 import type { Category, CategoryKind, RuleField, Transaction } from "../lib/api";
 import {
   createCategory,
@@ -9,7 +10,6 @@ import {
   patchTransactionCategory,
   postRule,
 } from "../lib/api";
-import { formatCents } from "../lib/format";
 
 interface Props {
   onDataChanged: () => void;
@@ -27,16 +27,13 @@ interface RuleDraft {
   categoryId: string; // select value; "" = not chosen yet
 }
 
-const FIELD_LABEL: Record<RuleField, string> = {
-  counterparty: "Gegenpartei",
-  purpose: "Verwendungszweck",
-  both: "Beides",
-};
+const RULE_FIELDS: RuleField[] = ["counterparty", "purpose", "both"];
 
 // Order for the new-category form: expense is the common case.
 const KIND_ORDER: CategoryKind[] = ["expense", "income", "transfer"];
 
 export function UncategorizedView({ onDataChanged }: Props) {
+  const { m, fmt } = useI18n();
   const [state, setState] = useState<LoadState>({ status: "loading" });
   const [categories, setCategories] = useState<Category[] | null>(null);
   const [draft, setDraft] = useState<RuleDraft | null>(null);
@@ -69,7 +66,7 @@ export function UncategorizedView({ onDataChanged }: Props) {
       if (signal?.cancelled) return;
       setState({
         status: "error",
-        message: err instanceof Error ? err.message : "Unbekannter Fehler",
+        message: err instanceof Error ? err.message : m.common.unknownError,
       });
     }
   }, []);
@@ -95,7 +92,7 @@ export function UncategorizedView({ onDataChanged }: Props) {
       );
       onDataChanged();
     } catch (err) {
-      setActionError(err instanceof Error ? err.message : "Unbekannter Fehler");
+      setActionError(err instanceof Error ? err.message : m.common.unknownError);
     } finally {
       setBusy(false);
     }
@@ -123,16 +120,12 @@ export function UncategorizedView({ onDataChanged }: Props) {
         pattern: draft.pattern.trim(),
         categoryId: Number(draft.categoryId),
       });
-      setNotice(
-        applied === 1
-          ? "Regel angewendet auf 1 Buchung."
-          : `Regel angewendet auf ${applied} Buchungen.`,
-      );
+      setNotice(m.uncategorized.ruleApplied(applied));
       setDraft(null);
       await load();
       onDataChanged();
     } catch (err) {
-      setActionError(err instanceof Error ? err.message : "Unbekannter Fehler");
+      setActionError(err instanceof Error ? err.message : m.common.unknownError);
     } finally {
       setBusy(false);
     }
@@ -142,7 +135,7 @@ export function UncategorizedView({ onDataChanged }: Props) {
   // form) see it immediately. If the reload fails, append the created one.
   async function handleCategoryCreated(created: Category) {
     setShowCategoryForm(false);
-    setNotice(`Kategorie „${created.name}“ angelegt.`);
+    setNotice(m.uncategorized.categoryCreated(fmt.category(created.name)));
     try {
       const fresh = await getCategories();
       if (!mountedRef.current) return;
@@ -156,8 +149,8 @@ export function UncategorizedView({ onDataChanged }: Props) {
   if (state.status === "loading") {
     return (
       <section>
-        <h2>Unkategorisiert</h2>
-        <p className="state">Lade unkategorisierte Buchungen …</p>
+        <h2>{m.uncategorized.title}</h2>
+        <p className="state">{m.uncategorized.loading}</p>
       </section>
     );
   }
@@ -165,8 +158,8 @@ export function UncategorizedView({ onDataChanged }: Props) {
   if (state.status === "error") {
     return (
       <section>
-        <h2>Unkategorisiert</h2>
-        <p className="state error">Fehler beim Laden: {state.message}</p>
+        <h2>{m.uncategorized.title}</h2>
+        <p className="state error">{m.common.loadError(state.message)}</p>
       </section>
     );
   }
@@ -176,7 +169,7 @@ export function UncategorizedView({ onDataChanged }: Props) {
   return (
     <section>
       <div className="view-head">
-        <h2>Unkategorisiert ({state.rows.length})</h2>
+        <h2>{m.uncategorized.titleWithCount(state.rows.length)}</h2>
         <button
           type="button"
           className="link"
@@ -186,7 +179,7 @@ export function UncategorizedView({ onDataChanged }: Props) {
             setNotice(null);
           }}
         >
-          Neue Kategorie
+          {m.uncategorized.newCategory}
         </button>
       </div>
 
@@ -198,23 +191,20 @@ export function UncategorizedView({ onDataChanged }: Props) {
       )}
 
       {notice && <p className="notice">{notice}</p>}
-      {actionError && <p className="state error">Fehler: {actionError}</p>}
+      {actionError && <p className="state error">{m.common.error(actionError)}</p>}
 
       {state.rows.length === 0 ? (
-        <p className="state">
-          Alles kategorisiert — die Queue ist leer. Neue Buchungen landen hier
-          nach dem nächsten Import, falls keine Regel greift.
-        </p>
+        <p className="state">{m.uncategorized.empty}</p>
       ) : (
         <div className="card">
           <table>
             <thead>
               <tr>
-                <th>Datum</th>
-                <th>Gegenpartei</th>
-                <th>Verwendungszweck</th>
-                <th className="amount">Betrag</th>
-                <th>Kategorie zuweisen</th>
+                <th>{m.common.date}</th>
+                <th>{m.common.counterparty}</th>
+                <th>{m.common.purpose}</th>
+                <th className="amount">{m.common.amount}</th>
+                <th>{m.uncategorized.assignCategory}</th>
                 <th></th>
               </tr>
             </thead>
@@ -245,6 +235,9 @@ export function UncategorizedView({ onDataChanged }: Props) {
  * Compact inline form to create a category (e.g. a transfer category like
  * „Kreditkarte (Aufladung)“). Owns its field/busy/error state; a 409
  * („Kategorie existiert bereits“) shows up as inline error.
+ *
+ * The name is stored exactly as typed — categories are user data, so this form
+ * does not translate anything on the way in (see i18n/categories.ts).
  */
 function NewCategoryForm({
   onCreated,
@@ -253,6 +246,7 @@ function NewCategoryForm({
   onCreated: (category: Category) => void;
   onCancel: () => void;
 }) {
+  const { m } = useI18n();
   const [name, setName] = useState("");
   const [kind, setKind] = useState<CategoryKind>("expense");
   const [busy, setBusy] = useState(false);
@@ -268,7 +262,7 @@ function NewCategoryForm({
       const created = await createCategory({ name: trimmed, kind });
       onCreated(created);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Unbekannter Fehler");
+      setError(err instanceof Error ? err.message : m.common.unknownError);
     } finally {
       setBusy(false);
     }
@@ -278,7 +272,7 @@ function NewCategoryForm({
     <form className="inline-form" onSubmit={handleSubmit}>
       <div className="form-row">
         <div>
-          <label htmlFor="new-category-name">Name</label>
+          <label htmlFor="new-category-name">{m.common.name}</label>
           <input
             id="new-category-name"
             type="text"
@@ -286,11 +280,11 @@ function NewCategoryForm({
             size={26}
             value={name}
             onChange={(e) => setName(e.target.value)}
-            placeholder="z. B. Kreditkarte (Aufladung)"
+            placeholder={m.uncategorized.categoryNamePlaceholder}
           />
         </div>
         <div>
-          <label htmlFor="new-category-kind">Art</label>
+          <label htmlFor="new-category-kind">{m.uncategorized.kind}</label>
           <select
             id="new-category-kind"
             value={kind}
@@ -298,7 +292,7 @@ function NewCategoryForm({
           >
             {KIND_ORDER.map((k) => (
               <option key={k} value={k}>
-                {KIND_LABEL[k]}
+                {m.categoryKind[k]}
               </option>
             ))}
           </select>
@@ -308,13 +302,13 @@ function NewCategoryForm({
           className="btn-primary"
           disabled={busy || name.trim() === ""}
         >
-          {busy ? "Lege an …" : "Kategorie anlegen"}
+          {busy ? m.common.creating : m.uncategorized.createCategory}
         </button>
         <button type="button" className="link" onClick={onCancel}>
-          Abbrechen
+          {m.common.cancel}
         </button>
       </div>
-      {error && <p className="state error">Fehler: {error}</p>}
+      {error && <p className="state error">{m.common.error(error)}</p>}
     </form>
   );
 }
@@ -342,6 +336,7 @@ function RowWithForm({
   onDraftChange,
   onSubmitRule,
 }: RowProps) {
+  const { m, fmt } = useI18n();
   return (
     <>
       <tr>
@@ -359,14 +354,14 @@ function RowWithForm({
             ) : (
               <ArrowUp size={14} strokeWidth={2} />
             )}
-            {formatCents(t.amount_cents)}
+            {fmt.cents(t.amount_cents)}
           </span>
         </td>
         <td>
           <select
             value=""
             disabled={busy}
-            aria-label="Kategorie zuweisen"
+            aria-label={m.uncategorized.assignCategory}
             onChange={(e) => {
               if (e.target.value !== "") onAssign(Number(e.target.value));
             }}
@@ -377,11 +372,11 @@ function RowWithForm({
         <td>
           {draft ? (
             <button type="button" className="link" onClick={onCloseRuleForm}>
-              Abbrechen
+              {m.common.cancel}
             </button>
           ) : (
             <button type="button" className="link" onClick={onOpenRuleForm}>
-              Regel anlegen
+              {m.uncategorized.createRule}
             </button>
           )}
         </td>
@@ -391,7 +386,7 @@ function RowWithForm({
           <td colSpan={6}>
             <form className="rule-form" onSubmit={onSubmitRule}>
               <div>
-                <label htmlFor={`rule-field-${t.id}`}>Feld</label>
+                <label htmlFor={`rule-field-${t.id}`}>{m.uncategorized.field}</label>
                 <select
                   id={`rule-field-${t.id}`}
                   value={draft.field}
@@ -402,16 +397,17 @@ function RowWithForm({
                     })
                   }
                 >
-                  {(Object.keys(FIELD_LABEL) as RuleField[]).map((f) => (
+                  {RULE_FIELDS.map((f) => (
                     <option key={f} value={f}>
-                      {FIELD_LABEL[f]}
+                      {m.ruleField[f]}
                     </option>
                   ))}
                 </select>
               </div>
               <div>
                 <label htmlFor={`rule-pattern-${t.id}`}>
-                  Muster <span className="hint">(/…/ für Regex)</span>
+                  {m.uncategorized.pattern}{" "}
+                  <span className="hint">{m.uncategorized.regexHint}</span>
                 </label>
                 <input
                   id={`rule-pattern-${t.id}`}
@@ -424,7 +420,7 @@ function RowWithForm({
                 />
               </div>
               <div>
-                <label htmlFor={`rule-category-${t.id}`}>Kategorie</label>
+                <label htmlFor={`rule-category-${t.id}`}>{m.common.category}</label>
                 <select
                   id={`rule-category-${t.id}`}
                   value={draft.categoryId}
@@ -444,7 +440,7 @@ function RowWithForm({
                   draft.pattern.trim() === ""
                 }
               >
-                {busy ? "Lege an …" : "Regel anlegen"}
+                {busy ? m.common.creating : m.uncategorized.createRule}
               </button>
             </form>
           </td>

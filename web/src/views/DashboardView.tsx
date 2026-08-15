@@ -22,6 +22,8 @@ import {
   XAxis,
   YAxis,
 } from "recharts";
+import { useI18n } from "../i18n/context";
+import type { Messages } from "../i18n/messages";
 import type {
   CategorySeries,
   CategorySum,
@@ -36,19 +38,8 @@ import {
   getYearSummary,
 } from "../lib/api";
 import { buildBarRows, buildTrendRows } from "../lib/chartData";
-import {
-  amountClass,
-  formatCents,
-  formatCentsAxis,
-  formatSavingsRate,
-} from "../lib/format";
-import {
-  currentMonth,
-  lastMonths,
-  monthLabel,
-  monthName,
-  shiftMonth,
-} from "../lib/month";
+import { amountClass } from "../lib/format";
+import { currentMonth, lastMonths, shiftMonth } from "../lib/month";
 
 interface Props {
   onGoToUncategorized: () => void;
@@ -75,8 +66,8 @@ const TOP_CATEGORIES = 5;
 // mirror the literal token hex values from tokens.css. No new hues — every
 // constant below is a token value, or (for the trend lines) that same value
 // at a different alpha.
-const DATA_PRIMARY = "#0a0a0a"; // --data-primary — main series (Einnahmen)
-const DATA_SECONDARY = "#d4d4d4"; // --data-secondary — comparison series (Ausgaben)
+const DATA_PRIMARY = "#0a0a0a"; // --data-primary — main series (income)
+const DATA_SECONDARY = "#d4d4d4"; // --data-secondary — comparison series (expenses)
 // Category trend lines are not signed amounts, so they never touch --pos/--neg.
 // All five are --data-primary at falling opacity — darkest for the top
 // category, fading out for the rest (pure alpha, same hue throughout).
@@ -103,11 +94,6 @@ const TOOLTIP_TEXT = {
   fontVariantNumeric: "tabular-nums",
 } as const;
 
-// Tooltip values are cents; recharts types the value loosely, hence Number().
-function tooltipCents(value: unknown): string {
-  return formatCents(Number(value));
-}
-
 /** Small sign arrow, ≤14px, colored via currentColor from the parent's pos/neg class. */
 function SignArrow({ cents }: { cents: number }) {
   if (cents > 0) return <ArrowUp size={14} strokeWidth={2} />;
@@ -116,15 +102,17 @@ function SignArrow({ cents }: { cents: number }) {
 }
 
 function AmountValue({ cents }: { cents: number }) {
+  const { fmt } = useI18n();
   return (
     <span className={`amount-value ${amountClass(cents)}`}>
       <SignArrow cents={cents} />
-      {formatCents(cents)}
+      {fmt.cents(cents)}
     </span>
   );
 }
 
 export function DashboardView({ onGoToUncategorized }: Props) {
+  const { m, fmt } = useI18n();
   const [month, setMonth] = useState<string>(currentMonth());
   const [yearMode, setYearMode] = useState(false);
   const [monthState, setMonthState] = useState<LoadState<MonthData>>({
@@ -160,7 +148,7 @@ export function DashboardView({ onGoToUncategorized }: Props) {
         if (!cancelled) {
           setMonthState({
             status: "error",
-            message: err instanceof Error ? err.message : "Unbekannter Fehler",
+            message: err instanceof Error ? err.message : m.common.unknownError,
           });
         }
       }
@@ -168,6 +156,7 @@ export function DashboardView({ onGoToUncategorized }: Props) {
     return () => {
       cancelled = true;
     };
+    // `m` is deliberately not a dependency — see TransactionsView.
   }, [month, yearMode]);
 
   useEffect(() => {
@@ -182,7 +171,7 @@ export function DashboardView({ onGoToUncategorized }: Props) {
         if (!cancelled) {
           setYearState({
             status: "error",
-            message: err instanceof Error ? err.message : "Unbekannter Fehler",
+            message: err instanceof Error ? err.message : m.common.unknownError,
           });
         }
       }
@@ -198,19 +187,19 @@ export function DashboardView({ onGoToUncategorized }: Props) {
         <button
           type="button"
           className="step"
-          onClick={() => setMonth((m) => shiftMonth(m, yearMode ? -12 : -1))}
-          aria-label={yearMode ? "Vorheriges Jahr" : "Vorheriger Monat"}
+          onClick={() => setMonth((prev) => shiftMonth(prev, yearMode ? -12 : -1))}
+          aria-label={yearMode ? m.common.prevYear : m.common.prevMonth}
         >
           <ChevronLeft size={16} strokeWidth={1.5} />
         </button>
         <span className="dash-period">
-          {yearMode ? year : monthLabel(month)}
+          {yearMode ? year : fmt.monthLabel(month)}
         </span>
         <button
           type="button"
           className="step"
-          onClick={() => setMonth((m) => shiftMonth(m, yearMode ? 12 : 1))}
-          aria-label={yearMode ? "Nächstes Jahr" : "Nächster Monat"}
+          onClick={() => setMonth((prev) => shiftMonth(prev, yearMode ? 12 : 1))}
+          aria-label={yearMode ? m.common.nextYear : m.common.nextMonth}
         >
           <ChevronRight size={16} strokeWidth={1.5} />
         </button>
@@ -219,7 +208,7 @@ export function DashboardView({ onGoToUncategorized }: Props) {
           className="link"
           onClick={() => setYearMode((v) => !v)}
         >
-          {yearMode ? "Monatsansicht" : "Jahr"}
+          {yearMode ? m.dashboard.monthMode : m.dashboard.yearMode}
         </button>
       </div>
 
@@ -247,11 +236,13 @@ function MonthView({
   state: LoadState<MonthData>;
   onGoToUncategorized: () => void;
 }) {
+  const { m, fmt } = useI18n();
+
   if (state.status === "loading") {
-    return <p className="state">Lade Monatsübersicht …</p>;
+    return <p className="state">{m.dashboard.loading}</p>;
   }
   if (state.status === "error") {
-    return <p className="state error">Fehler beim Laden: {state.message}</p>;
+    return <p className="state error">{m.common.loadError(state.message)}</p>;
   }
 
   const { summary, totals, series, range } = state.data;
@@ -262,21 +253,23 @@ function MonthView({
       <div className="dash-grid">
         <div className="card chart-card">
           <div className="card-head">
-            <h3 className="card-title">Kategorien im {monthLabel(month)}</h3>
+            <h3 className="card-title">
+              {m.dashboard.categoriesIn(fmt.monthLabel(month))}
+            </h3>
           </div>
           <CategoryBars items={summary.byCategory} />
         </div>
         <div className="card chart-card">
           <div className="card-head">
-            <h3 className="card-title">Monatsvergleich</h3>
+            <h3 className="card-title">{m.dashboard.monthComparison}</h3>
             <div className="chart-legend">
               <span className="legend-item">
                 <span className="legend-dot" style={{ background: DATA_PRIMARY }} />
-                Einnahmen
+                {m.dashboard.income}
               </span>
               <span className="legend-item">
                 <span className="legend-dot" style={{ background: DATA_SECONDARY }} />
-                Ausgaben
+                {m.dashboard.expenses}
               </span>
             </div>
           </div>
@@ -285,7 +278,7 @@ function MonthView({
         <div className="card chart-card dash-wide">
           <div className="card-head">
             <h3 className="card-title">
-              Ausgaben-Trends (Top {TOP_CATEGORIES}, {TREND_MONTHS} Monate)
+              {m.dashboard.expenseTrends(TOP_CATEGORIES, TREND_MONTHS)}
             </h3>
             <div className="chart-legend">
               {series.slice(0, TOP_CATEGORIES).map((s, i) => (
@@ -294,7 +287,7 @@ function MonthView({
                     className="legend-dot"
                     style={{ background: LINE_COLORS[i % LINE_COLORS.length] }}
                   />
-                  {truncateLabel(s.name)}
+                  {truncateLabel(fmt.category(s.name))}
                 </span>
               ))}
             </div>
@@ -313,6 +306,7 @@ function MonthHeader({
   summary: MonthSummary;
   onGoToUncategorized: () => void;
 }) {
+  const { m, fmt } = useI18n();
   return (
     <div className="dash-head">
       <dl className="stat-grid">
@@ -323,7 +317,7 @@ function MonthHeader({
           <dd className="stat-value">
             <AmountValue cents={s.income_cents} />
           </dd>
-          <dt className="stat-label">Einnahmen</dt>
+          <dt className="stat-label">{m.dashboard.income}</dt>
         </div>
         <div className="stat-card">
           <span className="stat-icon">
@@ -334,7 +328,7 @@ function MonthHeader({
           <dd className="stat-value">
             <AmountValue cents={-s.expense_cents} />
           </dd>
-          <dt className="stat-label">Ausgaben</dt>
+          <dt className="stat-label">{m.dashboard.expenses}</dt>
         </div>
         <div className="stat-card featured">
           <span className="stat-icon">
@@ -343,7 +337,7 @@ function MonthHeader({
           <dd className="stat-value">
             <AmountValue cents={s.saldo_cents} />
           </dd>
-          <dt className="stat-label">Saldo</dt>
+          <dt className="stat-label">{m.dashboard.saldo}</dt>
           <span className="stat-affordance" aria-hidden="true">
             <ArrowRight size={14} strokeWidth={2} />
           </span>
@@ -352,18 +346,18 @@ function MonthHeader({
           <span className="stat-icon">
             <PiggyBank size={18} strokeWidth={1.5} />
           </span>
-          <dd className="stat-value">{formatSavingsRate(s.savings_rate)}</dd>
-          <dt className="stat-label">Sparquote</dt>
+          <dd className="stat-value">{fmt.savingsRate(s.savings_rate)}</dd>
+          <dt className="stat-label">{m.dashboard.savingsRate}</dt>
         </div>
       </dl>
-      <p className="dash-sub">Umbuchungen: {formatCents(s.transfer_cents)}</p>
+      <p className="dash-sub">{m.dashboard.transfers(fmt.cents(s.transfer_cents))}</p>
       {s.uncategorized_count > 0 && (
         <button type="button" className="warn-link" onClick={onGoToUncategorized}>
           <AlertTriangle size={14} strokeWidth={1.5} />
-          {s.uncategorized_count === 1
-            ? `1 Buchung (${formatCents(s.uncategorized_cents)}) unkategorisiert`
-            : `${s.uncategorized_count} Buchungen (${formatCents(s.uncategorized_cents)}) unkategorisiert`}{" "}
-          — Zahlen unvollständig
+          {m.dashboard.uncategorizedWarning(
+            s.uncategorized_count,
+            fmt.cents(s.uncategorized_cents),
+          )}
         </button>
       )}
     </div>
@@ -372,38 +366,39 @@ function MonthHeader({
 
 /* --- Category breakdown (plain CSS bars — denser than a chart) ------------ */
 
-const GROUPS: Array<{ label: string; kind: CategorySum["kind"] }> = [
-  { label: "Ausgaben", kind: "expense" },
-  { label: "Einnahmen", kind: "income" },
-  { label: "Umbuchungen", kind: "transfer" },
-  { label: "Unkategorisiert", kind: null },
+const GROUPS: Array<{ label: (m: Messages) => string; kind: CategorySum["kind"] }> = [
+  { label: (m) => m.dashboard.groupExpense, kind: "expense" },
+  { label: (m) => m.dashboard.groupIncome, kind: "income" },
+  { label: (m) => m.dashboard.groupTransfer, kind: "transfer" },
+  { label: (m) => m.dashboard.groupUncategorized, kind: null },
 ];
 
 function CategoryBars({ items }: { items: CategorySum[] }) {
+  const { m, fmt } = useI18n();
+
   if (items.length === 0) {
-    return (
-      <p className="state">
-        Keine Buchungen in diesem Monat — am Monatsersten ist das normal.
-      </p>
-    );
+    return <p className="state">{m.dashboard.noBookings}</p>;
   }
   // Bars are proportional to |sumCents| across the whole month, so the eye
   // can compare across groups. Red/green only on the amounts themselves.
   const max = Math.max(...items.map((c) => Math.abs(c.sumCents)));
   const groups = GROUPS.map((g) => ({
-    label: g.label,
+    label: g.label(m),
+    kind: g.kind,
     items: items.filter((c) => c.kind === g.kind),
   })).filter((g) => g.items.length > 0);
 
   return (
     <div className="cat-list">
       {groups.map((g) => (
-        <div key={g.label} className="cat-group">
+        // Keyed by kind, not by the label — the label changes with the language
+        // and would needlessly remount every group on a switch.
+        <div key={g.kind ?? "none"} className="cat-group">
           <div className="cat-group-label">{g.label}</div>
           {g.items.map((c) => (
             <div key={c.categoryId ?? "none"} className="cat-row">
-              <span className="cat-name" title={`${c.count} Buchungen`}>
-                {c.name}
+              <span className="cat-name" title={m.dashboard.bookingCount(c.count)}>
+                {fmt.category(c.name)}
               </span>
               <span className="cat-bar">
                 <span
@@ -423,7 +418,7 @@ function CategoryBars({ items }: { items: CategorySum[] }) {
                 {c.kind !== "transfer" && c.kind !== null && (
                   <SignArrow cents={c.sumCents} />
                 )}{" "}
-                {formatCents(c.sumCents)}
+                {fmt.cents(c.sumCents)}
               </span>
             </div>
           ))}
@@ -436,15 +431,15 @@ function CategoryBars({ items }: { items: CategorySum[] }) {
 /* --- Month comparison bar chart ------------------------------------------- */
 
 function MonthsBarChart({ totals }: { totals: MonthTotals[] }) {
+  const { m, fmt, lang } = useI18n();
+
   const allZero = totals.every(
     (t) => t.income_cents === 0 && t.expense_cents === 0,
   );
   if (totals.length === 0 || allZero) {
-    return (
-      <p className="state">Keine Buchungen im Zeitraum — kein Vergleich möglich.</p>
-    );
+    return <p className="state">{m.dashboard.noRange}</p>;
   }
-  const rows = buildBarRows(totals);
+  const rows = buildBarRows(totals, lang);
   return (
     <div className="chart">
       <ResponsiveContainer width="100%" height={220}>
@@ -466,17 +461,18 @@ function MonthsBarChart({ totals }: { totals: MonthTotals[] }) {
             axisLine={false}
             tickLine={false}
             width={52}
-            tickFormatter={(v: number) => formatCentsAxis(v)}
+            tickFormatter={(v: number) => fmt.centsAxis(v)}
           />
           <Tooltip
-            formatter={tooltipCents}
+            // Tooltip values are cents; recharts types the value loosely.
+            formatter={(value: unknown) => fmt.cents(Number(value))}
             contentStyle={TOOLTIP_STYLE}
             labelStyle={TOOLTIP_TEXT}
             itemStyle={TOOLTIP_TEXT}
             cursor={{ fill: "#f5f5f5" }}
           />
-          <Bar dataKey="income" name="Einnahmen" fill={DATA_PRIMARY} barSize={8} radius={[4, 4, 4, 4]} />
-          <Bar dataKey="expense" name="Ausgaben" fill={DATA_SECONDARY} barSize={8} radius={[4, 4, 4, 4]} />
+          <Bar dataKey="income" name={m.dashboard.income} fill={DATA_PRIMARY} barSize={8} radius={[4, 4, 4, 4]} />
+          <Bar dataKey="expense" name={m.dashboard.expenses} fill={DATA_SECONDARY} barSize={8} radius={[4, 4, 4, 4]} />
         </BarChart>
       </ResponsiveContainer>
     </div>
@@ -500,16 +496,14 @@ function CategoryTrendChart({
   series: CategorySeries[];
   range: string[];
 }) {
+  const { m, fmt, lang } = useI18n();
+
   // API sorts descending by total |sum| — the first five are the top eaters.
   const top = series.slice(0, TOP_CATEGORIES);
   if (top.length === 0) {
-    return (
-      <p className="state">
-        Keine kategorisierten Ausgaben im Zeitraum — noch kein Trend.
-      </p>
-    );
+    return <p className="state">{m.dashboard.noTrend}</p>;
   }
-  const rows = buildTrendRows(range, top);
+  const rows = buildTrendRows(range, top, lang);
   return (
     <div className="chart">
       <ResponsiveContainer width="100%" height={240}>
@@ -526,10 +520,10 @@ function CategoryTrendChart({
             axisLine={false}
             tickLine={false}
             width={52}
-            tickFormatter={(v: number) => formatCentsAxis(v)}
+            tickFormatter={(v: number) => fmt.centsAxis(v)}
           />
           <Tooltip
-            formatter={tooltipCents}
+            formatter={(value: unknown) => fmt.cents(Number(value))}
             contentStyle={TOOLTIP_STYLE}
             labelStyle={TOOLTIP_TEXT}
             itemStyle={TOOLTIP_TEXT}
@@ -541,7 +535,7 @@ function CategoryTrendChart({
               // Keyed by id, not name — a category named "label" (or any
               // duplicate name) must not collide with the row's month label.
               dataKey={String(s.categoryId)}
-              name={s.name}
+              name={fmt.category(s.name)}
               stroke={LINE_COLORS[i % LINE_COLORS.length]}
               strokeWidth={i === 0 ? 2 : 1.5}
               dot={false}
@@ -557,11 +551,13 @@ function CategoryTrendChart({
 /* --- Year mode ------------------------------------------------------------ */
 
 function YearView({ state }: { state: LoadState<YearSummary> }) {
+  const { m, fmt } = useI18n();
+
   if (state.status === "loading") {
-    return <p className="state">Lade Jahresübersicht …</p>;
+    return <p className="state">{m.dashboard.loadingYear}</p>;
   }
   if (state.status === "error") {
-    return <p className="state error">Fehler beim Laden: {state.message}</p>;
+    return <p className="state error">{m.common.loadError(state.message)}</p>;
   }
 
   const y = state.data;
@@ -570,31 +566,31 @@ function YearView({ state }: { state: LoadState<YearSummary> }) {
       <table className="year-table">
         <thead>
           <tr>
-            <th>Monat</th>
-            <th className="amount">Einnahmen</th>
-            <th className="amount">Ausgaben</th>
-            <th className="amount">Saldo</th>
+            <th>{m.common.month}</th>
+            <th className="amount">{m.dashboard.income}</th>
+            <th className="amount">{m.dashboard.expenses}</th>
+            <th className="amount">{m.dashboard.saldo}</th>
           </tr>
         </thead>
         <tbody>
-          {y.months.map((m) => (
-            <tr key={m.month}>
-              <td className="year-month">{monthName(m.month)}</td>
+          {y.months.map((mo) => (
+            <tr key={mo.month}>
+              <td className="year-month">{fmt.monthName(mo.month)}</td>
               <td className="amount">
-                <AmountValue cents={m.income_cents} />
+                <AmountValue cents={mo.income_cents} />
               </td>
               <td className="amount">
-                <AmountValue cents={-m.expense_cents} />
+                <AmountValue cents={-mo.expense_cents} />
               </td>
               <td className="amount">
-                <AmountValue cents={m.saldo_cents} />
+                <AmountValue cents={mo.saldo_cents} />
               </td>
             </tr>
           ))}
         </tbody>
         <tfoot>
           <tr className="year-total">
-            <td>Gesamt {y.year}</td>
+            <td>{m.dashboard.yearTotal(y.year)}</td>
             <td className="amount">
               <AmountValue cents={y.income_cents} />
             </td>
@@ -606,9 +602,9 @@ function YearView({ state }: { state: LoadState<YearSummary> }) {
             </td>
           </tr>
           <tr>
-            <td>Sparquote</td>
+            <td>{m.dashboard.savingsRate}</td>
             <td className="amount" colSpan={3}>
-              {formatSavingsRate(y.savings_rate)}
+              {fmt.savingsRate(y.savings_rate)}
             </td>
           </tr>
         </tfoot>
