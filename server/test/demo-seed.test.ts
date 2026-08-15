@@ -189,3 +189,123 @@ describe("seedDemoData — the pre-baked reports", () => {
     expect(spotify?.latest_cents).toBe(-1199);
   });
 });
+
+/**
+ * Language of the demo data (phase 7). The public deploy opens in English, so
+ * the fake bookings it shows must be English too — a demo full of "Muster
+ * Arbeitgeber GmbH" under an English interface is exactly what this avoids.
+ * What must NOT move with the language: the numbers, and the category names,
+ * which are the same migration-002 rows Noah's real database has.
+ */
+describe("seedDemoData — Sprache der Demo-Daten", () => {
+  const seededWith = (lang: "de" | "en") => {
+    const db = createTestDb();
+    seedDemoData(db, lang);
+    return db;
+  };
+
+  const counterparties = (db: Database): string[] =>
+    (db.prepare("SELECT DISTINCT counterparty FROM transactions").all() as Array<{
+      counterparty: string;
+    }>).map((r) => r.counterparty);
+
+  it("schreibt Empfänger und Zweck auf Englisch, wenn Englisch verlangt ist", () => {
+    const parties = counterparties(seededWith("en"));
+    expect(parties).toContain("Example Employer Ltd");
+    expect(parties).toContain("Example Supermarket");
+    expect(parties.join(" ")).not.toMatch(/[äöüÄÖÜß]/);
+
+    const purposes = (
+      seededWith("en")
+        .prepare("SELECT DISTINCT purpose FROM transactions")
+        .all() as Array<{ purpose: string }>
+    ).map((r) => r.purpose);
+    expect(purposes).toContain("Salary");
+    expect(purposes).toContain("Rent");
+  });
+
+  it("bleibt ohne Sprachangabe beim bisherigen deutschen Datensatz", () => {
+    const parties = counterparties(seededWith("de"));
+    expect(parties).toContain("Muster Arbeitgeber GmbH");
+    expect(parties).toContain("REWE Markt");
+  });
+
+  it("behält Markennamen in beiden Sprachen — die Preiserhöhung soll erkennbar bleiben", () => {
+    for (const lang of ["de", "en"] as const) {
+      const parties = counterparties(seededWith(lang));
+      expect(parties, lang).toContain("Spotify AB");
+      expect(parties, lang).toContain("Netflix International BV");
+    }
+  });
+
+  it("benennt das Sparziel in der jeweiligen Sprache", () => {
+    const name = (lang: "de" | "en") =>
+      (seededWith(lang).prepare("SELECT name FROM goals").get() as { name: string }).name;
+    expect(name("de")).toBe("Notgroschen");
+    expect(name("en")).toBe("Emergency fund");
+  });
+
+  it("lässt Kategorien in BEIDEN Sprachen deutsch — sie sind dieselben DB-Zeilen", () => {
+    // The whole translation approach depends on this: categories are rendered
+    // translated, never rewritten. An English seed that renamed them would
+    // break Noah's rules the moment the same code touched his database.
+    for (const lang of ["de", "en"] as const) {
+      const cats = (
+        seededWith(lang)
+          .prepare(
+            `SELECT DISTINCT c.name AS name FROM transactions t
+               JOIN categories c ON c.id = t.category_id`
+          )
+          .all() as Array<{ name: string }>
+      ).map((r) => r.name);
+      expect(cats, lang).toContain("Miete/Wohnen");
+      expect(cats, lang).toContain("Lebensmittel");
+    }
+  });
+
+  it("ändert keine einzige Zahl — nur die Wörter", () => {
+    const amounts = (lang: "de" | "en") =>
+      (
+        seededWith(lang)
+          .prepare("SELECT amount_cents FROM transactions ORDER BY booking_date, id")
+          .all() as Array<{ amount_cents: number }>
+      ).map((r) => r.amount_cents);
+    expect(amounts("en")).toEqual(amounts("de"));
+  });
+
+  it("verfasst die vorbereiteten Berichte englisch, mit englischer Betragsschreibweise", () => {
+    const db = seededWith("en");
+    const rows = db
+      .prepare("SELECT kind, body_json, model FROM agent_reports")
+      .all() as Array<{ kind: string; body_json: string; model: string }>;
+
+    const month = parseMonthReport(
+      JSON.parse(rows.find((r) => r.kind === "month")!.body_json),
+    );
+    expect(month.headline).toContain("closes with a surplus of");
+    const rentFinding = month.findings.find((f) => f.category === "Miete/Wohnen");
+    // Same figure as the German report, written the way the English UI renders it.
+    expect(rentFinding?.amount_cents).toBe(-78000);
+    expect(rentFinding?.detail).toContain("€780.00");
+    expect(rentFinding?.detail).not.toContain("780,00");
+
+    const plan = parseGoalPlan(JSON.parse(rows.find((r) => r.kind === "goal")!.body_json));
+    expect(plan.headline).toContain("Emergency fund");
+    expect(plan.risks[0]).not.toMatch(/[äöüÄÖÜß]/);
+    // Still labelled a demo, still free — the test above relies on "demo".
+    expect(rows.every((r) => r.model.includes("demo"))).toBe(true);
+  });
+
+  it("liest die Sprache aus KASSENSTURZ_DEFAULT_LANG, wenn keine übergeben wird", () => {
+    const original = process.env.KASSENSTURZ_DEFAULT_LANG;
+    try {
+      process.env.KASSENSTURZ_DEFAULT_LANG = "en";
+      const db = createTestDb();
+      seedDemoData(db); // no explicit language — the deploy's setting decides
+      expect(counterparties(db)).toContain("Example Employer Ltd");
+    } finally {
+      if (original === undefined) delete process.env.KASSENSTURZ_DEFAULT_LANG;
+      else process.env.KASSENSTURZ_DEFAULT_LANG = original;
+    }
+  });
+});

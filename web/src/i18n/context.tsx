@@ -21,6 +21,7 @@ import {
   monthName,
   monthShortLabel,
 } from "../lib/month";
+import { accountLabel } from "./accounts";
 import { categoryLabel } from "./categories";
 import { MESSAGES, isLang, type Lang, type Messages } from "./messages";
 import { presetLabel } from "./presets";
@@ -52,6 +53,7 @@ interface Formatters {
   monthName: (ym: string) => string;
   monthShortLabel: (ym: string) => string;
   category: (name: string) => string;
+  account: (name: string) => string;
   preset: (id: string, serverLabel: string) => string;
 }
 
@@ -116,6 +118,7 @@ export function LanguageProvider({
         monthName: (ym) => monthName(ym, lang),
         monthShortLabel: (ym) => monthShortLabel(ym, lang),
         category: (name) => categoryLabel(name, lang),
+        account: (name) => accountLabel(name, lang),
         preset: (id, serverLabel) => presetLabel(id, serverLabel, lang),
       },
     }),

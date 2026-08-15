@@ -139,3 +139,16 @@ Vier Entscheidungen, die dabei zu treffen waren:
 **4. Formatierung: `en-GB` mit EUR, Monatsnamen als statische Tabellen.** Englisch zeigt „€1,234.56" — Euro bleibt Euro, nur Trennzeichen und Symbolposition ändern sich; nichts rechnet Währungen um. Monatsnamen bleiben statische Arrays pro Sprache statt `Intl.DateTimeFormat`, weil dafür ein Date-Objekt nötig wäre — genau die Zeitzonen-Falle, die Regel 2 verbietet. Die einzige Stelle, an der der Umschalter *Geld* berühren könnte, ist ein vorbefülltes Betragsfeld: `centsToInput` schreibt „1.200,00" bzw. „1,200.00", und `parseEuroToCents` liest beide Schreibweisen (das konnte es schon vorher). Ein Test fährt diese Rundreise über neun Beträge in beiden Sprachen, damit ein Sprachwechsel mitten im Bearbeiten eines Sparziels den Betrag nicht still verändert.
 
 Nicht übersetzt und bewusst so: die Spaltenliste im generischen Import-Preset („Buchungstag;Wertstellung;Betrag;…") ist kein Fließtext, sondern die wörtliche CSV-Kopfzeile, gegen die der Parser matcht — übersetzt würde sie eine Datei beschreiben, die keine deutsche Bank exportiert.
+
+**2026-08-15 (Nachtrag) — Auch die Demo-Daten folgen der Startsprache.**
+Direkt nach dem ersten Durchgang beauftragt: die Oberfläche war englisch, die Demo darunter noch deutsch („Muster Arbeitgeber GmbH", Sparziel „Notgroschen") — für den Zweck, jemandem ohne Deutschkenntnisse etwas zu zeigen, ist das die halbe Miete. `seedDemoData()` nimmt jetzt eine Sprache entgegen und bekommt sie per Default aus `resolveDefaultLang()` (neu in `server/src/lib/lang.ts`, eine Quelle für `GET /api/config` und den Seed — sonst könnten die beiden auseinanderlaufen und die Demo englisch starten und deutsch befüllt sein).
+
+Drei Abgrenzungen, die dabei wichtig sind:
+
+**1. Die vorbereiteten Berichte durften übersetzt werden — die echten nicht.** Das klingt nach einem Widerspruch zur Entscheidung von heute früh, ist aber genau ihr Kern: geschützt sind Berichte, die das **Modell** erzeugt hat und deren Zahlen am 2026-08-11 auf Deutsch nachgerechnet wurden. Die beiden Demo-Berichte sind handgeschrieben, und ihre Zahlen werden bei jedem Seed aus demselben `buildAgentContext()`-Aufruf gelesen — eine englische Fassung ist Verfassen, nicht Nachträglich-Übersetzen. Beide Fassungen beziehen ihre Beträge aus derselben Quelle und können deshalb nicht auseinanderdriften.
+
+**2. Kategorien bleiben in beiden Sprachen deutsch, Konten auch.** Sie sind dieselben Zeilen aus Migration 002, die auch Noahs echte DB hat — ein englischer Seed, der sie umbenennt, würde denselben Code lehren, Nutzerdaten zu überschreiben. Übersetzt wird beim Rendern (`i18n/categories.ts`, neu `i18n/accounts.ts` fürs „Girokonto"). Ein Test prüft für beide Sprachen, dass die Kategorienamen in der DB unverändert deutsch sind.
+
+**3. Markennamen bleiben, Zahlen sowieso.** „Spotify AB" und „Netflix International BV" stehen in beiden Sprachen — die Preiserhöhung, die der Demo-Bericht beschreibt, ist unter einem bekannten Namen überzeugender als unter einem erfundenen. Und ein Test vergleicht alle Beträge des deutschen mit denen des englischen Seeds Zeile für Zeile: übersetzt werden Wörter, nie Werte.
+
+Bleibt bewusst deutsch: die CSV-Kopfzeile im generischen Preset (Begründung oben) und die Fehlermeldungen des Servers.

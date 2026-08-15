@@ -165,7 +165,7 @@ export function ImportView({ onDataChanged }: Props) {
               >
                 {accounts.map((a) => (
                   <option key={a.id} value={a.id}>
-                    {a.name}
+                    {fmt.account(a.name)}
                   </option>
                 ))}
               </select>

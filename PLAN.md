@@ -110,7 +110,9 @@ Von Noah am 2026-08-15 beauftragt, mit einem konkreten Zweck: Bewerbungen. Wer s
 1. **Der Umschalter lag unter dem Seitenende.** `.frame` streckt die Sidebar auf volle Dokumenthöhe, `margin-top: auto` parkte den Schalter also unterhalb des sichtbaren Bereichs — genau dort, wo ihn niemand sucht, der ihn braucht. Sitzt jetzt direkt unter der Navigation.
 2. **„1 savings goals" / „1 Sparziele".** Die Zähl-Zeile in der Privacy-Vorschau beugte nicht; im Deutschen war das schon vor Phase 7 falsch. Jetzt Ein-/Mehrzahl in beiden Sprachen, mit Test.
 
-**Bewusst deutsch geblieben** (Umfang „nur Oberfläche", decisions.md): Agent-Berichtstexte, Server-Fehlermeldungen, eigene Kategorienamen, die Namen in den Demo-Daten (`demoSeed.ts`, z. B. das Sparziel „Notgroschen") und die CSV-Kopfzeile im generischen Preset. Der letzte Punkt ist keine Lücke, sondern nötig: übersetzt beschriebe sie eine Datei, die keine Bank exportiert.
+- [x] **Nachtrag, direkt danach beauftragt: die Demo-Daten selbst.** `seedDemoData()` schreibt Empfänger, Verwendungszwecke, den Sparziel-Namen und die zwei vorbereiteten Berichte in der Startsprache des Deploys; `server/src/lib/lang.ts` ist die gemeinsame Quelle für Seed und `GET /api/config`. Kategorien und Konten bleiben in der DB deutsch und werden beim Rendern übersetzt (`i18n/accounts.ts` neu fürs „Girokonto"). 10 weitere Tests (381 Server + 115 Web = **496 gesamt**), darunter der Vergleich aller Beträge deutscher vs. englischer Seed — übersetzt werden Wörter, nie Werte. Verifiziert: „Example Supermarket"/„Salary" in der Liste, „Emergency fund" als Ziel, „Current account" im Import, und der vorbereitete Bericht englisch mit `€1,073.02` statt `1.073,02 €`.
+
+**Bewusst deutsch geblieben** (Umfang „nur Oberfläche", decisions.md): Berichte, die das **Modell** erzeugt hat (die handgeschriebenen Demo-Berichte dagegen gibt es zweisprachig — der Unterschied ist im Nachtrag begründet), Server-Fehlermeldungen, eigene Kategorie- und Kontonamen sowie die CSV-Kopfzeile im generischen Preset. Der letzte Punkt ist keine Lücke, sondern nötig: übersetzt beschriebe sie eine Datei, die keine Bank exportiert.
 
 ## Später (nicht anfangen)
 

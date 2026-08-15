@@ -2,6 +2,7 @@ import { readFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
+import { accountLabel } from "./accounts";
 import { categoryLabel } from "./categories";
 import { LANGS, MESSAGES, isLang } from "./messages";
 import { presetLabel } from "./presets";
@@ -198,6 +199,28 @@ describe("categoryLabel", () => {
     for (const name of seeded) {
       expect(categoryLabel(name, "en"), name).not.toBe(name);
     }
+  });
+});
+
+describe("accountLabel", () => {
+  it("übersetzt das Standardkonto aus dem Seed, aber nichts erfundenes", () => {
+    expect(accountLabel("Girokonto", "de")).toBe("Girokonto");
+    expect(accountLabel("Girokonto", "en")).toBe("Current account");
+    // Noah's own accounts have no English name — passing them through is the
+    // honest outcome, same rule as categories.
+    expect(accountLabel("Kreditkarte VR-Bank", "en")).toBe("Kreditkarte VR-Bank");
+  });
+
+  it("übersetzt das Konto, das Migration 002 tatsächlich anlegt", () => {
+    const here = path.dirname(fileURLToPath(import.meta.url));
+    const sql = readFileSync(
+      path.join(here, "..", "..", "..", "db", "migrations", "002_seed.sql"),
+      "utf8",
+    );
+    const match = /SELECT '([^']+)',\s*'giro'/.exec(sql);
+    expect(match, "Standardkonto in 002_seed.sql nicht gefunden").not.toBeNull();
+    const seededAccount = match![1]!;
+    expect(accountLabel(seededAccount, "en")).not.toBe(seededAccount);
   });
 });
 

@@ -5,26 +5,11 @@ import type { Database } from "better-sqlite3";
 import { PRESETS, getPreset } from "./import/presets";
 import { HeaderNotFoundError, PresetMismatchError, importCsv } from "./import/service";
 import { applyRulesToUncategorized, isRegexPattern } from "./rules/engine";
+import { resolveDefaultLang } from "./lib/lang";
 import { MONTH_FILTER_SQL, MONTH_RE } from "./lib/months";
 import { createSummaryRoutes } from "./summary";
 import { createGoalRoutes } from "./goals";
 import { createAgentRoutes } from "./agent/routes";
-
-const UI_LANGS = new Set(["de", "en"]);
-
-/**
- * Which language the UI opens in when the visitor has no stored choice.
- *
- * Set to "en" only in the public portfolio deploy (docs/deploy.md) so recruiters
- * land on English without having to find the toggle; Noah's Mac never sets the
- * variable and therefore keeps opening in German. Read per request rather than
- * cached at import time — that keeps it testable and costs nothing.
- * An unrecognised value falls back to German instead of failing the request.
- */
-function resolveDefaultLang(): string {
-  const raw = process.env.KASSENSTURZ_DEFAULT_LANG?.trim().toLowerCase();
-  return raw !== undefined && UI_LANGS.has(raw) ? raw : "de";
-}
 
 const ACCOUNT_TYPES = new Set(["giro", "depot", "cash", "credit"]);
 const CATEGORY_KINDS = new Set(["income", "expense", "transfer"]);
